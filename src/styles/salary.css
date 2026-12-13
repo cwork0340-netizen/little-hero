@@ -1,0 +1,175 @@
+/* 薪水制（第一階段）新增的樣式 */
+
+.lh-app { padding-bottom: 96px; }
+.lh-daily-grid, .lh-parent-layout, .lh-page-card { min-height: calc(100vh - 120px); }
+.lh-bottom-nav { grid-template-columns: repeat(4, 1fr); }
+.lh-parent-tabs { grid-template-columns: repeat(2, 1fr); }
+
+/* 任務卡：圖示｜文字｜價錢｜圈圈 */
+.lh-task { grid-template-columns: 56px minmax(0, 1fr) auto 64px; }
+.lh-task.is-pending { background: var(--honey-soft); }
+.lh-task.is-approved { background: var(--green-soft); }
+
+.lh-price {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fff2c7;
+  color: #8a5a00;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.lh-check { width: 60px; height: 60px; font-size: 14px; }
+.lh-check.is-pending { border-color: var(--honey); background: var(--honey); color: #6b4a00; }
+.lh-check.is-approved { background: var(--green); color: #fff; font-size: 26px; }
+.lh-check:disabled { cursor: default; }
+
+.lh-extra-tag {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--coral);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  vertical-align: middle;
+}
+
+.lh-empty { color: var(--muted); font-weight: 800; padding: 12px; }
+
+/* 錢包卡 */
+.lh-wallet {
+  padding: 16px;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: var(--soft-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lh-wallet-row { display: flex; justify-content: space-between; align-items: baseline; font-weight: 900; }
+.lh-wallet-row b { font-size: 28px; color: var(--green-dark); }
+.lh-wallet-row.is-pending b { font-size: 20px; color: #a87800; }
+.lh-wallet-row.is-week { padding-top: 10px; border-top: 2px dashed var(--line); }
+.lh-wallet-row.is-week b { font-size: 22px; color: var(--ink); }
+
+.lh-goal-mini {
+  border: 0;
+  border-radius: 22px;
+  padding: 14px 16px;
+  background: var(--lavender);
+  color: var(--purple);
+  text-align: left;
+  font-weight: 900;
+  cursor: pointer;
+}
+.lh-goal-mini .lh-progress { margin-top: 10px; }
+.lh-goal-mini small { display: block; margin-top: 6px; }
+
+.lh-secondary-button {
+  min-height: 48px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 900;
+  cursor: pointer;
+}
+
+/* 存錢頁 */
+.lh-piggy {
+  margin: 16px 0;
+  padding: 22px;
+  border-radius: 26px;
+  background: var(--honey-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 900;
+}
+.lh-piggy b { font-size: 40px; color: #8a5a00; }
+.lh-piggy small { color: var(--muted); }
+.lh-progress.is-big { height: 24px; }
+.lh-goal-card { display: flex; flex-direction: column; gap: 10px; }
+
+/* 月曆 */
+.lh-calendar-page { display: flex; flex-direction: column; gap: 16px; }
+.lh-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: center; }
+.lh-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(54px, 0.8fr);
+  gap: 6px;
+}
+.lh-cal-label { text-align: center; font-weight: 900; color: var(--muted); font-size: 13px; }
+.lh-cal-cell {
+  min-height: 72px;
+  border: 0;
+  border-radius: 16px;
+  padding: 6px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  font-weight: 900;
+}
+.lh-cal-cell b { font-size: 20px; color: var(--green-dark); }
+.lh-cal-cell small { font-size: 11px; color: #a87800; }
+.lh-cal-date { font-size: 13px; color: var(--muted); }
+.lh-cal-cell.lv-1 { background: #eef8ec; }
+.lh-cal-cell.lv-2 { background: #d6efd4; }
+.lh-cal-cell.lv-3 { background: #b9e3b8; }
+.lh-cal-cell.lv-4 { background: #95d29a; }
+.lh-cal-cell.is-out { opacity: 0.35; }
+.lh-cal-cell.is-today { outline: 3px solid var(--honey); }
+.lh-cal-cell.is-selected { box-shadow: 0 0 0 3px var(--purple) inset; }
+.lh-cal-week {
+  border-radius: 16px;
+  background: #fff8ed;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-weight: 900;
+  position: relative;
+}
+.lh-cal-week b { font-size: 18px; }
+.lh-stamp {
+  padding: 1px 6px;
+  border: 2px solid var(--coral);
+  border-radius: 8px;
+  color: var(--coral);
+  font-size: 11px;
+  transform: rotate(-8deg);
+}
+.lh-day-detail { display: flex; flex-direction: column; gap: 10px; }
+.lh-admin-row.is-todo { opacity: 0.55; }
+.lh-day-sum { font-weight: 900; }
+
+/* 家長區 */
+.lh-row-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.lh-row-actions button.is-ok { background: var(--green); color: #fff; }
+.lh-pay-input { display: flex; align-items: center; gap: 6px; max-width: 140px; }
+.lh-pay-input span { margin: 0; }
+.lh-slip { width: 100%; border-collapse: collapse; font-weight: 800; }
+.lh-slip td { padding: 8px 4px; border-bottom: 1px dashed var(--line); }
+.lh-slip td:last-child { text-align: right; }
+.lh-slip-total { text-align: right; font-weight: 900; }
+.lh-slip-total b { font-size: 24px; color: var(--green-dark); }
+.lh-warn { padding: 12px; border-radius: 14px; background: #ffe6e2; color: #a2392c; font-weight: 900; }
+.lh-field { display: flex; flex-direction: column; gap: 6px; font-weight: 900; }
+.lh-pay-card { display: flex; flex-direction: column; gap: 10px; }
+
+@media (max-width: 860px) {
+  .lh-parent-tabs { grid-template-columns: repeat(6, minmax(76px, 1fr)); }
+}
+
+@media (max-width: 480px) {
+  .lh-task { grid-template-columns: 50px minmax(0, 1fr) auto 52px; }
+  .lh-check { width: 50px; height: 50px; font-size: 12px; }
+  .lh-cal-cell { min-height: 56px; padding: 4px 2px; }
+  .lh-cal-cell b { font-size: 15px; }
+  .lh-cal-grid { gap: 4px; grid-template-columns: repeat(7, minmax(0, 1fr)) 44px; }
+}

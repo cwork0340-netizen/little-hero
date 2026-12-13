@@ -14,72 +14,38 @@ export const TASK_ICON_CHOICES = [
   ICON('water_cup'),
   ICON('water_flowers'),
   ICON('pet_bowl'),
+  ICON('shoes'),
+  ICON('recorder'),
 ]
 
-export const TASK_META = [
-  {
-    icon: ICON('toothbrush'),
-    label: '刷牙洗臉',
-    hint: '照顧好自己，是今天的第一步。',
-    points: 10,
-  },
-  {
-    icon: ICON('backpack'),
-    label: '整理書包',
-    hint: '把需要的東西放進去。',
-    points: 10,
-  },
-  {
-    icon: ICON('homework'),
-    label: '完成作業',
-    hint: '先做一小段也可以。',
-    points: 15,
-  },
-  {
-    icon: ICON('tidy_toys'),
-    label: '收好玩具',
-    hint: '讓房間變得好走路。',
-    points: 10,
-  },
-  {
-    icon: ICON('reading'),
-    label: '閱讀 10 分鐘',
-    hint: '挑一本喜歡的書就好。',
-    points: 10,
-  },
-]
+let seq = 0
+export function newId() {
+  seq += 1
+  return Date.now() * 100 + (seq % 100)
+}
 
-export const QUICK_TASKS = [
-  ...TASK_META,
-  {
-    icon: ICON('shower'),
-    label: '洗澡',
-    hint: '把身體洗乾淨，準備放鬆。',
-    points: 10,
-  },
-  {
-    icon: ICON('dishes'),
-    label: '幫忙收碗',
-    hint: '把自己的碗盤放到水槽。',
-    points: 10,
-  },
-  {
-    icon: ICON('water_cup'),
-    label: '喝水',
-    hint: '記得補充一杯水。',
-    points: 5,
-  },
-]
+export function makeJob({ icon, label, hint = '', pay }) {
+  return { id: newId(), icon: icon || TASK_ICON_CHOICES[0], label, hint, pay }
+}
 
-export const DEFAULT_REWARDS = [
-  { id: 1, icon: 'book', label: '睡前多一本故事書', badges: 3 },
-  { id: 2, icon: 'snack', label: '週末選一份小點心', badges: 5 },
-  { id: 3, icon: 'movie', label: '家庭電影時間', badges: 8 },
-  { id: 4, icon: 'park', label: '假日去公園玩', badges: 10 },
-]
+// 預設的打工清單，家長可以在家長區自行修改
+function defaultWeekday() {
+  return [
+    makeJob({ icon: ICON('toothbrush'), label: '刷牙洗臉', hint: '照顧好自己。', pay: 2 }),
+    makeJob({ icon: ICON('backpack'), label: '整理書包', hint: '明天要帶的都放進去。', pay: 3 }),
+    makeJob({ icon: ICON('homework'), label: '完成作業', hint: '寫完給爸媽看一下。', pay: 10 }),
+    makeJob({ icon: ICON('tidy_toys'), label: '收好玩具', hint: '玩具回家。', pay: 3 }),
+    makeJob({ icon: ICON('reading'), label: '閱讀 10 分鐘', hint: '挑一本喜歡的書。', pay: 5 }),
+  ]
+}
 
-export function makeTasks() {
-  return []
+function defaultWeekend() {
+  return [
+    makeJob({ icon: ICON('toothbrush'), label: '刷牙洗臉', hint: '照顧好自己。', pay: 2 }),
+    makeJob({ icon: ICON('tidy_toys'), label: '整理房間', hint: '床上和地板清乾淨。', pay: 5 }),
+    makeJob({ icon: ICON('dishes'), label: '幫忙收碗', hint: '吃完把碗盤拿到水槽。', pay: 5 }),
+    makeJob({ icon: ICON('reading'), label: '閱讀 20 分鐘', hint: '挑一本喜歡的書。', pay: 8 }),
+  ]
 }
 
 export function makeChild(id, name, line = 'girl') {
@@ -87,14 +53,12 @@ export function makeChild(id, name, line = 'girl') {
     id,
     name,
     line,
-    badges: 0,
-    streak: 0,
-    totalPoints: 0,
-    lastPlayedDate: null,
-    lastCompletedDate: null,
-    badgeAwardedDate: null,
-    history: [],
-    tasks: makeTasks(),
+    jobs: { weekday: defaultWeekday(), weekend: defaultWeekend() },
+    days: {},       // 'YYYY-MM-DD' -> { tasks: [...] }
+    payslips: [],   // 每週發薪紀錄
+    saved: 0,       // 存錢筒裡的錢（家長發薪時填）
+    goal: null,     // { label, amount }
+    goalsDone: [],  // 達成過的目標
   }
 }
 

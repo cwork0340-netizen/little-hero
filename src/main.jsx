@@ -4,6 +4,7 @@ import App from './App.jsx'
 import './styles/global.css'
 import './styles/v3.css'
 import './styles/taskcard-v3.css'
+import './styles/salary.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
