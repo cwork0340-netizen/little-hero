@@ -21,10 +21,10 @@ function taskNote(task) {
   if (task.deadline && task.status === 'pending' && task.tickedAt) {
     const r = lateResult(task, task.tickedAt)
     return r.lateMinutes > 0
-      ? `${task.tickedAt} 打卡，遲到 ${r.lateMinutes} 分鐘，可能扣 ${r.fine} 元`
-      : `${task.tickedAt} 打卡，準時！`
+      ? `${task.tickedAt} 打卡・遲到 ${r.lateMinutes} 分扣 ${r.fine} 元`
+      : `${task.tickedAt} 打卡・準時！`
   }
-  if (task.deadline && task.status === 'todo') return `${task.deadline} 前按「${punchLabel(task)}」，按下的時間就是打卡時間。`
+  if (task.deadline && task.status === 'todo') return task.label.includes('出門') ? '出門時按這裡打卡' : '做完按這裡打卡'
   return task.hint || '做完點一下右邊的圈圈。'
 }
 
@@ -109,7 +109,7 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
 
         <div className="lh-task-list">
           {day.tasks.map((task) => (
-            <article key={task.id} className={`lh-task is-${task.status}`}>
+            <article key={task.id} className={`lh-task is-${task.status}${task.deadline ? ' has-punch' : ''}`}>
               <span className="lh-task-icon"><img src={task.icon} alt="" /></span>
               <span className="lh-task-text">
                 <strong>
@@ -117,6 +117,7 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
                   {task.extra && <em className="lh-extra-tag">加班</em>}
                   {task.deadline && <em className="lh-deadline-tag">{task.deadline} 前</em>}
                 </strong>
+                {task.deadline && <span className="lh-deadline-line">⏰ {task.deadline} 前</span>}
                 <small>{taskNote(task)}</small>
               </span>
               <span className={task.status === 'approved' && earnedOf(task) < task.pay ? 'lh-price is-cut' : 'lh-price'}>
