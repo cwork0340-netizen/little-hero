@@ -80,25 +80,29 @@ export function initialState() {
   return { version: SCHEMA_VERSION, parents: DEFAULT_PARENTS, children: CHILDREN_INIT }
 }
 
+// 把任何來源（本機或雲端）的資料整理成目前的格式；格式不對回傳 null
+export function normalizeState(state) {
+  if (!state || !Array.isArray(state.children) || !state.children.length) return null
+  const version = Number(state.version || 0)
+  let children = version < 7
+    ? state.children.map(migrateOldChild)
+    : state.children.map((child, index) => normalizeChild(child, index, version))
+  // 第 8 版起只留菲菲（之後家長可以自己再新增孩子）
+  if (version < 8 && children.some((child) => child.name === '菲菲')) {
+    children = children.filter((child) => child.name === '菲菲')
+  }
+  const legacyPin = /^\d{4}$/.test(state.parentPin) ? state.parentPin : '1234'
+  const parents = Array.isArray(state.parents) && state.parents.length
+    ? state.parents.map(normalizeParent)
+    : [{ ...DEFAULT_PARENTS[0], pin: legacyPin }]
+  return { version: SCHEMA_VERSION, parents, children }
+}
+
 export function loadState() {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return null
-    const state = JSON.parse(raw)
-    if (!state || !Array.isArray(state.children) || !state.children.length) return null
-    const version = Number(state.version || 0)
-    let children = version < 7
-      ? state.children.map(migrateOldChild)
-      : state.children.map((child, index) => normalizeChild(child, index, version))
-    // 第 8 版起只留菲菲（之後家長可以自己再新增孩子）
-    if (version < 8 && children.some((child) => child.name === '菲菲')) {
-      children = children.filter((child) => child.name === '菲菲')
-    }
-    const legacyPin = /^\d{4}$/.test(state.parentPin) ? state.parentPin : '1234'
-    const parents = Array.isArray(state.parents) && state.parents.length
-      ? state.parents.map(normalizeParent)
-      : [{ ...DEFAULT_PARENTS[0], pin: legacyPin }]
-    return { version: SCHEMA_VERSION, parents, children }
+    return normalizeState(JSON.parse(raw))
   } catch {
     return null
   }

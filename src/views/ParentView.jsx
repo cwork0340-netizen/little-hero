@@ -4,6 +4,7 @@ import { EVERY_DAY, TASK_ICON_CHOICES, makeJob } from '../data/tasks.js'
 import { WEEKDAY_LABELS, formatFull, formatMonthDay, todayStr, weekStartOf } from '../utils/date.js'
 import { lateResult, payableWeeks, pendingTasks, weekSummary } from '../utils/ledger.js'
 import ChildSwitcher from './ChildSwitcher.jsx'
+import { formatCode } from '../utils/cloud.js'
 import { money } from './money.js'
 
 function toPay(value) {
@@ -590,6 +591,77 @@ function ParentsTab({ parents, onSetParents }) {
   )
 }
 
+// ── 同步 ──
+const STATUS_TEXT = {
+  local: '只存在這台裝置，沒有上雲端',
+  syncing: '同步中…',
+  synced: '已同步',
+  offline: '暫時連不上雲端，網路恢復後會自動補上傳',
+  missing: '雲端找不到這個家庭，請確認代碼',
+}
+
+function SyncTab({ cloud }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [code, setCode] = useState('')
+  const inCloud = cloud.code && cloud.code !== 'local'
+
+  async function run(fn) {
+    setBusy(true)
+    setError('')
+    try {
+      await fn()
+    } catch (e) {
+      setError(e.message || '暫時連不上雲端，請稍後再試。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <section className="lh-admin-card">
+        <h2>雲端同步</h2>
+        <p className={cloud.status === 'offline' || cloud.status === 'missing' ? 'lh-warn' : ''}>
+          {STATUS_TEXT[cloud.status] || ''}
+          {cloud.status === 'synced' && cloud.lastSynced && `（${cloud.lastSynced.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}）`}
+        </p>
+        {inCloud && (
+          <>
+            <p>家庭代碼</p>
+            <p className="lh-family-code">{cloud.code}</p>
+            <p>其他裝置第一次打開時選「加入家庭」，輸入這組代碼就會看到一樣的紀錄。這組代碼等於你家的鑰匙，只給家人。</p>
+            <button className="lh-primary-button" disabled={busy} onClick={() => run(cloud.syncNow)}>立即同步</button>
+            <button
+              className="lh-secondary-button"
+              onClick={() => window.confirm('確定讓這台裝置離開家庭？這台會改成只存在本機，雲端上的紀錄不會刪除。') && cloud.leaveFamily()}
+            >
+              這台裝置離開家庭
+            </button>
+          </>
+        )}
+      </section>
+
+      {!inCloud && (
+        <>
+          <section className="lh-admin-card">
+            <h2>建立新家庭</h2>
+            <p>把這台裝置現在的紀錄上傳到雲端，並產生一組家庭代碼。</p>
+            <button className="lh-primary-button" disabled={busy} onClick={() => run(cloud.createFamily)}>建立新家庭</button>
+          </section>
+          <section className="lh-admin-card">
+            <h2>加入家庭</h2>
+            <input className="lh-code-input" value={code} onChange={(e) => setCode(formatCode(e.target.value))} placeholder="例如 KQ7M-3XPA" autoCapitalize="characters" autoComplete="off" />
+            <p>加入後，這台裝置原本的紀錄會換成雲端上的紀錄。</p>
+            <button className="lh-primary-button" disabled={busy || code.length !== 9} onClick={() => run(() => cloud.joinFamily(code))}>加入</button>
+          </section>
+        </>
+      )}
+      {error && <p className="lh-warn">{error}</p>}
+    </>
+  )
+}
+
 export default function ParentView(props) {
   const { childrenList, activeId, parents, onBack, onSelectChild } = props
   const [tab, setTab] = useState('review')
@@ -604,6 +676,7 @@ export default function ParentView(props) {
     ['savings', '存錢筒'],
     ['kids', '孩子'],
     ['parents', '家長'],
+    ['sync', '同步'],
   ]
 
   return (
@@ -631,6 +704,7 @@ export default function ParentView(props) {
         {tab === 'savings' && <SavingsTab child={child} {...props} />}
         {tab === 'kids' && <KidsTab {...props} />}
         {tab === 'parents' && <ParentsTab parents={parents} onSetParents={props.onSetParents} />}
+        {tab === 'sync' && <SyncTab cloud={props.cloud} />}
       </main>
     </div>
   )

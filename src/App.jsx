@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useCloudSync } from './utils/useCloudSync.js'
+import SetupView from './views/SetupView.jsx'
 import { makeChild } from './data/tasks.js'
 import { todayStr, weekStartOf } from './utils/date.js'
 import {
@@ -11,7 +13,7 @@ import {
   updateTask,
   weekSummary,
 } from './utils/ledger.js'
-import { DEFAULT_PARENTS, initialState, loadState, saveState } from './utils/storage.js'
+import { DEFAULT_PARENTS, initialState, loadState, normalizeState, saveState } from './utils/storage.js'
 import TodayView from './views/TodayView.jsx'
 import CalendarView from './views/CalendarView.jsx'
 import GoalView from './views/GoalView.jsx'
@@ -21,13 +23,21 @@ import ChildSwitcher from './views/ChildSwitcher.jsx'
 
 function withToday(state) {
   const today = todayStr()
-  return { ...state, children: state.children.map((child) => ensureDay(child, today)) }
+  const children = state.children.map((child) => ensureDay(child, today))
+  return children.every((child, i) => child === state.children[i]) ? state : { ...state, children }
+}
+
+// 雲端下載的資料：整理成目前格式，並補上今天的清單
+function prepareCloud(raw) {
+  return withToday(normalizeState(raw) || initialState())
 }
 
 export default function App() {
-  const [state, setState] = useState(() => withToday(loadState() || initialState()))
+  const [initial] = useState(() => withToday(loadState() || initialState()))
+  const { state, setState, cloud } = useCloudSync(initial, prepareCloud)
   const [activeId, setActiveId] = useState(() => state.children[0]?.id || 1)
   const [screen, setScreen] = useState('today')
+  const [setupOpen, setSetupOpen] = useState(() => cloud.status === 'setup')
   const [parent, setParent] = useState(null)
 
   const parents = state.parents?.length ? state.parents : DEFAULT_PARENTS
@@ -180,6 +190,14 @@ export default function App() {
 
   if (!child) return null
 
+  if (setupOpen) {
+    return (
+      <div className="lh-app">
+        <SetupView cloud={cloud} onDone={() => setSetupOpen(false)} />
+      </div>
+    )
+  }
+
   const kidTabs = [
     ['today', '今天'],
     ['calendar', '月曆'],
@@ -254,6 +272,7 @@ export default function App() {
           onAddChild={addChild}
           onDeleteChild={deleteChild}
           onSetParents={setParents}
+          cloud={cloud}
         />
       )}
 
