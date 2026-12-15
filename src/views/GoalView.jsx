@@ -11,8 +11,15 @@ export default function GoalView({ child, onSetGoal }) {
   const left = goal ? Math.max(0, goal.amount - child.saved) : 0
 
   function submit() {
-    const value = Math.round(Number(amount))
-    if (!label.trim() || !(value > 0)) return
+    const value = Number(amount)
+    if (!label.trim()) {
+      window.alert('先寫你想買什麼喔！')
+      return
+    }
+    if (!Number.isInteger(value) || value <= 0) {
+      window.alert('要多少錢？請寫 1 元以上的整數。')
+      return
+    }
     onSetGoal({ label: label.trim(), amount: value })
     setEditing(false)
   }

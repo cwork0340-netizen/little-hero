@@ -92,7 +92,11 @@ export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMen
             </div>
           )}
           <div className={week.total < 0 ? 'lh-wallet-row is-week is-negative' : 'lh-wallet-row is-week'}>
-            <span>{week.total < 0 ? '這週要付罰金（週六結算）' : '這週薪水（週六結算）'}</span>
+            <span>
+              {week.payslip
+                ? (week.total < 0 ? '這週罰金（已付）' : '這週薪水（已發）')
+                : (week.total < 0 ? '這週要付罰金（週六結算）' : '這週薪水（週六結算）')}
+            </span>
             <b>{money(Math.abs(week.total))}</b>
           </div>
         </section>

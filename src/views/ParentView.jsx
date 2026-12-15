@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AVATAR, LINE_LABELS } from '../data/avatar.js'
 import { EVERY_DAY, MENU_DAILY_CAP, TASK_ICON_CHOICES, makeJob, makeMenuItem } from '../data/tasks.js'
 import { WEEKDAY_LABELS, formatFull, formatMonthDay, todayStr, weekStartOf } from '../utils/date.js'
-import { adjustText, isWeekPaid, lateResult, payableWeeks, pendingTasks, weekSummary } from '../utils/ledger.js'
+import { isWeekPaid, lateResult, payableWeeks, pendingTasks, weekSummary } from '../utils/ledger.js'
 import ChildSwitcher from './ChildSwitcher.jsx'
 import { formatCode } from '../utils/cloud.js'
 import { money } from './money.js'
@@ -22,6 +22,59 @@ function daysText(days) {
   if (days.join() === '1,2,3,4,5') return '週一到週五'
   if (days.join() === '0,6') return '週六、週日'
   return days.map((d) => `週${WEEKDAY_LABELS[d]}`).join('、') || '沒有選日子'
+}
+
+// 檢查家長輸入的整數；不合格就跳提示並回傳 null（不偷偷改數字）
+function askInt(raw, { label, min = 0, max = 9999, maxText } = {}) {
+  const text = String(raw ?? '').trim()
+  if (text === '') {
+    window.alert(`請填${label}。`)
+    return null
+  }
+  const n = Number(text)
+  if (!Number.isFinite(n) || !Number.isInteger(n)) {
+    window.alert(`${label}請填整數，例如 5。`)
+    return null
+  }
+  if (n < min) {
+    window.alert(min > 0 ? `${label}至少要 ${min} 元。` : `${label}不能是負數。`)
+    return null
+  }
+  if (n > max) {
+    window.alert(maxText || `${label}最多 ${max} 元。`)
+    return null
+  }
+  return n
+}
+
+// 文字欄位：打字時先不存，離開欄位才存；清成空白會跳提示並還原
+function TextField({ value, onCommit, label, validate, ...rest }) {
+  const [text, setText] = useState(value ?? '')
+  const [focused, setFocused] = useState(false)
+  useEffect(() => {
+    if (!focused) setText(value ?? '')
+  }, [value, focused])
+  return (
+    <input
+      {...rest}
+      value={text}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+      onBlur={() => {
+        setFocused(false)
+        const next = text.trim()
+        if (next === value) return
+        const error = !next ? `${label}不能空白。` : validate ? validate(next) : ''
+        if (error) {
+          window.alert(error)
+          setText(value ?? '')
+          return
+        }
+        onCommit(next)
+      }}
+    />
+  )
 }
 
 export function ruleText(task) {
@@ -61,7 +114,8 @@ function DayPicker({ value, onChange }) {
 
 // 數字欄位：打字時允許暫時清空；只有合法數字才會存進去；
 // 清空後直接離開，會恢復成開始修改前的數字
-function NumberInput({ value, onCommit, min = 0, ...rest }) {
+function NumberInput({ value, onCommit, min = 0, max = 9999, label = '數字', ...rest }) {
+  const ok = (t) => t !== '' && Number.isInteger(Number(t)) && Number(t) >= min && Number(t) <= max
   const [text, setText] = useState(String(value ?? ''))
   const [focused, setFocused] = useState(false)
   const [original, setOriginal] = useState(String(value ?? ''))
@@ -82,12 +136,12 @@ function NumberInput({ value, onCommit, min = 0, ...rest }) {
       onChange={(e) => {
         const next = e.target.value
         setText(next)
-        if (next !== '' && Number.isFinite(Number(next)) && Number(next) >= min) onCommit(next)
+        if (ok(next)) onCommit(next)
       }}
       onBlur={() => {
         setFocused(false)
-        const valid = text !== '' && Number.isFinite(Number(text)) && Number(text) >= min
-        if (!valid) {
+        if (!ok(text)) {
+          if (text !== '') window.alert(`${label}請填 ${min} 到 ${max} 之間的整數，已恢復成 ${original}。`)
           setText(original)
           if (original !== '') onCommit(original)
         }
@@ -108,11 +162,11 @@ function RuleFields({ value, onChange }) {
         <>
           <label>
             <span>每遲幾分鐘</span>
-            <NumberInput min={1} value={value.lateStep} onCommit={(v) => onChange({ lateStep: v })} aria-label="每遲幾分鐘" />
+            <NumberInput min={1} max={999} label="每遲幾分鐘" value={value.lateStep} onCommit={(v) => onChange({ lateStep: v })} aria-label="每遲幾分鐘" />
           </label>
           <label>
             <span>扣幾元</span>
-            <NumberInput min={0} value={value.lateFine} onCommit={(v) => onChange({ lateFine: v })} aria-label="扣幾元" />
+            <NumberInput min={0} label="扣幾元" value={value.lateFine} onCommit={(v) => onChange({ lateFine: v })} aria-label="扣幾元" />
           </label>
           {value.deadline && (
             <button className="lh-link-button" onClick={() => onChange({ deadline: '' })}>拿掉期限</button>
@@ -129,13 +183,21 @@ function NewJobForm({ title, buttonText, withDays, onSubmit }) {
   const [form, setForm] = useState(EMPTY_FORM)
   const patch = (p) => setForm((f) => ({ ...f, ...p }))
   function submit() {
-    if (!form.label.trim()) return
-    if (withDays && form.days.length === 0) return
+    if (!form.label.trim()) {
+      window.alert('請填任務名稱。')
+      return
+    }
+    if (withDays && form.days.length === 0) {
+      window.alert('請至少選一天。')
+      return
+    }
+    const pay = askInt(form.pay, { label: '價錢' })
+    if (pay === null) return
     onSubmit({
       icon: form.icon,
       label: form.label.trim(),
       hint: form.hint.trim(),
-      pay: toPay(form.pay),
+      pay,
       days: form.days,
       deadline: form.deadline,
       lateStep: toPositive(form.lateStep, 5),
@@ -160,7 +222,8 @@ function NewJobForm({ title, buttonText, withDays, onSubmit }) {
 // ── 待確認 ──
 // 價錢欄可以直接改（加碼或調整），改了會多一格寫原因
 function ReviewRow({ date, task, time, price, note, onTime, onPrice, onNote, onApprove, onReject }) {
-  const pay = price === '' || !Number.isFinite(Number(price)) ? task.pay : toPay(price)
+  const valid = price === '' || (Number.isInteger(Number(price)) && Number(price) >= 0 && Number(price) <= 9999)
+  const pay = price === '' || !valid ? task.pay : Number(price)
   const changed = pay !== task.pay
   const result = lateResult({ ...task, pay }, time)
   return (
@@ -175,6 +238,7 @@ function ReviewRow({ date, task, time, price, note, onTime, onPrice, onNote, onA
             <input type="number" inputMode="numeric" min="0" value={price} placeholder={String(task.pay)} onChange={(e) => onPrice(e.target.value)} aria-label="這次給多少元" />
             <span>元</span>
           </label>
+          {!valid && <em className="is-late">請填 0 到 9999 的整數</em>}
           {changed && <em className={pay > task.pay ? 'is-up' : ''}>原本 {task.pay} 元 → {pay} 元</em>}
         </div>
         {changed && (
@@ -205,14 +269,20 @@ function ReviewTab({ child, onReviewTask, onApproveAll }) {
   const [prices, setPrices] = useState({})
   const [notes, setNotes] = useState({})
   const list = pendingTasks(child)
+  // 「這次給」有填的話先檢查，不合格就跳提示、不確認
+  function priceOk(task) {
+    const raw = prices[task.id]
+    if (raw === undefined || raw === '') return true
+    return askInt(raw, { label: `「${task.label}」這次給的金額` }) !== null
+  }
   // 有期限的任務：沒改過就用孩子打卡的時間
   const times = {}
   const adjusts = {}
   for (const { task } of list) {
     if (task.deadline) times[task.id] = edited[task.id] ?? task.tickedAt ?? ''
     const raw = prices[task.id]
-    if (raw !== undefined && raw !== '' && Number.isFinite(Number(raw))) {
-      adjusts[task.id] = { pay: toPay(raw), note: notes[task.id] || '' }
+    if (raw !== undefined && raw !== '' && Number.isInteger(Number(raw)) && Number(raw) >= 0 && Number(raw) <= 9999) {
+      adjusts[task.id] = { pay: Number(raw), note: notes[task.id] || '' }
     }
   }
   return (
@@ -221,7 +291,7 @@ function ReviewTab({ child, onReviewTask, onApproveAll }) {
         <h2>等你確認的任務</h2>
         <p>孩子打勾後會出現在這裡，確認過的才算錢。今天做得特別多，可以直接改「這次給」的金額，孩子會看到加碼和原因。有期限的任務會自動帶入孩子打卡的時間，時間欄清空就當作準時。</p>
         {list.length > 1 && (
-          <button className="lh-primary-button" onClick={() => onApproveAll(child.id, times, adjusts)}>全部確認（{list.length} 項）</button>
+          <button className="lh-primary-button" onClick={() => list.every(({ task }) => priceOk(task)) && onApproveAll(child.id, times, adjusts)}>全部確認（{list.length} 項）</button>
         )}
       </section>
       <div className="lh-admin-list">
@@ -236,7 +306,7 @@ function ReviewTab({ child, onReviewTask, onApproveAll }) {
             onTime={(value) => setEdited((t) => ({ ...t, [task.id]: value }))}
             onPrice={(value) => setPrices((t) => ({ ...t, [task.id]: value }))}
             onNote={(value) => setNotes((t) => ({ ...t, [task.id]: value }))}
-            onApprove={() => onReviewTask(child.id, date, task.id, true, times[task.id], adjusts[task.id])}
+            onApprove={() => priceOk(task) && onReviewTask(child.id, date, task.id, true, times[task.id], adjusts[task.id])}
             onReject={() => onReviewTask(child.id, date, task.id, false)}
           />
         ))}
@@ -295,7 +365,8 @@ function PayCard({ child, week, onPayWeek }) {
 
   function settle() {
     if (week.total >= 0) {
-      const keep = Math.min(toPay(saved), week.total)
+      const keep = saved === '' ? 0 : askInt(saved, { label: '放進存錢筒的金額', max: week.total, maxText: `這週只有 ${week.total} 元，最多放 ${week.total} 元進存錢筒。` })
+      if (keep === null) return
       if (window.confirm(`確定已發給${child.name} ${week.total} 元現金，其中 ${keep} 元放進存錢筒？`)) {
         onPayWeek(child.id, week.weekStart, { saved: keep })
       }
@@ -405,10 +476,10 @@ function JobCard({ job, first, last, onChange, onMove, onRemove }) {
       {open && (
         <div className="lh-job-edit">
           <IconPicker value={job.icon} onChange={(icon) => onChange({ icon })} />
-          <input value={job.label} onChange={(e) => onChange({ label: e.target.value })} aria-label="任務名稱" />
+          <TextField value={job.label} label="任務名稱" onCommit={(label) => onChange({ label })} aria-label="任務名稱" />
           <input value={job.hint} onChange={(e) => onChange({ hint: e.target.value })} placeholder="給孩子看的短提醒" aria-label="提醒" />
           <label className="lh-pay-input">
-            <NumberInput min={0} value={job.pay} onCommit={(v) => onChange({ pay: toPay(v) })} aria-label="價錢" />
+            <NumberInput min={0} label="價錢" value={job.pay} onCommit={(v) => onChange({ pay: toPay(v) })} aria-label="價錢" />
             <span>元</span>
           </label>
           <DayPicker value={job.days} onChange={(days) => onChange({ days })} />
@@ -430,6 +501,7 @@ function JobCard({ job, first, last, onChange, onMove, onRemove }) {
 function JobsTab({ child, onSetJobs, onAddExtraTask, onRemoveTodayTask }) {
   const jobs = child.jobs
   const today = todayStr()
+  const locked = isWeekPaid(child, weekStartOf(today))
   const todayTasks = child.days[today]?.tasks || []
 
   function update(index, patch) {
@@ -470,11 +542,15 @@ function JobsTab({ child, onSetJobs, onAddExtraTask, onRemoveTodayTask }) {
         onSubmit={(job) => onSetJobs(child.id, [...jobs, makeJob(job)])}
       />
 
-      <NewJobForm
-        title="今天臨時加一份任務"
-        buttonText="加到今天"
-        onSubmit={(task) => onAddExtraTask(child.id, task)}
-      />
+      {locked ? (
+        <section className="lh-admin-card"><h2>今天臨時加一份任務</h2><p className="lh-warn">這週已經結算了，今天不能再加或移除任務。</p></section>
+      ) : (
+        <NewJobForm
+          title="今天臨時加一份任務"
+          buttonText="加到今天"
+          onSubmit={(task) => onAddExtraTask(child.id, task)}
+        />
+      )}
 
       <section className="lh-admin-card">
         <h2>今天的清單</h2>
@@ -483,7 +559,18 @@ function JobsTab({ child, onSetJobs, onAddExtraTask, onRemoveTodayTask }) {
             <article key={task.id} className="lh-admin-row">
               <img src={task.icon} alt="" />
               <div><b>{task.label}　{task.pay} 元</b><span>{task.menuId ? '自選' : task.extra ? '臨時' : '常態'}・{{ todo: '還沒做', pending: '等確認', approved: '已確認' }[task.status]}{task.deadline && `・${task.deadline} 前`}</span></div>
-              {task.status !== 'approved' && <button onClick={() => onRemoveTodayTask(child.id, task.id)}>從今天移除</button>}
+              {task.status !== 'approved' && !locked && (
+                <button
+                  onClick={() => {
+                    const text = task.status === 'pending'
+                      ? `${child.name}已經打勾了，確定把「${task.label}」從今天移除？移除後這項不算錢。`
+                      : `確定把「${task.label}」從今天移除？`
+                    if (window.confirm(text)) onRemoveTodayTask(child.id, task.id)
+                  }}
+                >
+                  從今天移除
+                </button>
+              )}
             </article>
           ))}
           {todayTasks.length === 0 && <p className="lh-empty">今天沒有任務。</p>}
@@ -511,9 +598,9 @@ function MenuItemCard({ item, onChange, onRemove }) {
       {open && (
         <div className="lh-job-edit">
           <IconPicker value={item.icon} onChange={(icon) => onChange({ icon })} />
-          <input value={item.label} onChange={(e) => onChange({ label: e.target.value })} aria-label="項目名稱" />
+          <TextField value={item.label} label="項目名稱" onCommit={(label) => onChange({ label })} aria-label="項目名稱" />
           <label className="lh-pay-input">
-            <NumberInput min={0} value={item.pay} onCommit={(v) => onChange({ pay: toPay(v) })} aria-label="價錢" />
+            <NumberInput min={0} label="價錢" value={item.pay} onCommit={(v) => onChange({ pay: toPay(v) })} aria-label="價錢" />
             <span>元</span>
           </label>
           <button className="lh-secondary-button" onClick={() => window.confirm(`確定從菜單刪除「${item.label}」？`) && onRemove()}>從菜單刪除</button>
@@ -550,8 +637,14 @@ function MenuTab({ child, onSetMenu }) {
         <button
           className="lh-primary-button"
           onClick={() => {
-            if (!form.label.trim()) return
-            onSetMenu(child.id, [...menu, makeMenuItem({ icon: form.icon, label: form.label.trim(), pay: toPay(form.pay) })])
+            if (!form.label.trim()) {
+              window.alert('請填項目名稱。')
+              return
+            }
+            const pay = askInt(form.pay, { label: '價錢' })
+            if (pay === null) return
+            if (pay > MENU_DAILY_CAP && !window.confirm(`${pay} 元超過每天自選上限 ${MENU_DAILY_CAP} 元，孩子會點不了。還是要加嗎？`)) return
+            onSetMenu(child.id, [...menu, makeMenuItem({ icon: form.icon, label: form.label.trim(), pay })])
             setForm((f) => ({ ...f, label: '', pay: '' }))
           }}
         >
@@ -568,7 +661,12 @@ function BonusTab({ child, onAddBonus, onRemoveBonus }) {
   const [reason, setReason] = useState('')
   const today = todayStr()
   const locked = isWeekPaid(child, weekStartOf(today))
-  const week = weekSummary(child, weekStartOf(today))
+  // 所有還沒結算的週的獎勵（包含上週沒結算的）
+  const unsettled = Object.keys(child.days)
+    .filter((date) => !isWeekPaid(child, weekStartOf(date)))
+    .sort()
+    .reverse()
+    .flatMap((date) => (child.days[date].bonuses || []).map((b) => ({ ...b, date })))
   return (
     <>
       <section className="lh-admin-card">
@@ -583,8 +681,8 @@ function BonusTab({ child, onAddBonus, onRemoveBonus }) {
             <button
               className="lh-primary-button"
               onClick={() => {
-                const n = toPay(amount)
-                if (n <= 0) return
+                const n = askInt(amount, { label: '獎勵金額', min: 1 })
+                if (n === null) return
                 if (!window.confirm(`確定發給${child.name} ${n} 元獎勵${reason.trim() ? `（${reason.trim()}）` : ''}？`)) return
                 onAddBonus(child.id, { amount: n, reason: reason.trim() })
                 setAmount('')
@@ -597,18 +695,17 @@ function BonusTab({ child, onAddBonus, onRemoveBonus }) {
         )}
       </section>
       <section className="lh-admin-card">
-        <h2>這週發過的獎勵</h2>
+        <h2>還沒結算的獎勵</h2>
+        <p>結算前發錯都可以刪。</p>
         <div className="lh-admin-list">
-          {week.bonuses.map((b) => (
+          {unsettled.map((b) => (
             <article key={b.id} className="lh-admin-row">
               <div className="lh-parent-avatar">🎁</div>
               <div><b>{b.amount} 元　{b.reason || '爸媽獎勵'}</b><span>{formatFull(b.date)}{b.by && `・${b.by}`}</span></div>
-              {!week.payslip && (
-                <button onClick={() => window.confirm(`確定刪掉這筆 ${b.amount} 元獎勵？`) && onRemoveBonus(child.id, b.date, b.id)}>刪除</button>
-              )}
+              <button onClick={() => window.confirm(`確定刪掉這筆 ${b.amount} 元獎勵${b.reason ? `（${b.reason}）` : ''}？`) && onRemoveBonus(child.id, b.date, b.id)}>刪除</button>
             </article>
           ))}
-          {week.bonuses.length === 0 && <p className="lh-empty">這週還沒發過。</p>}
+          {unsettled.length === 0 && <p className="lh-empty">目前沒有還沒結算的獎勵。</p>}
         </div>
       </section>
     </>
@@ -627,8 +724,10 @@ function SavingsTab({ child, onSetSaved, onCompleteGoal, onSetGoal }) {
         <button
           className="lh-primary-button"
           onClick={() => {
-            if (value === '') return
-            onSetSaved(child.id, toPay(value))
+            const n = askInt(value, { label: '存錢筒金額', max: 999999 })
+            if (n === null) return
+            if (!window.confirm(`確定把存錢筒改成 ${n} 元？（目前 ${child.saved} 元）`)) return
+            onSetSaved(child.id, n)
             setValue('')
           }}
         >
@@ -644,7 +743,11 @@ function SavingsTab({ child, onSetSaved, onCompleteGoal, onSetGoal }) {
             <button
               className="lh-primary-button"
               onClick={() => {
-                if (window.confirm(`確定已經買了「${child.goal.label}」？存錢筒會扣掉 ${child.goal.amount} 元。`)) onCompleteGoal(child.id)
+                const { label, amount } = child.goal
+                const text = child.saved >= amount
+                  ? `確定已經買了「${label}」？存錢筒會扣掉 ${amount} 元，剩 ${child.saved - amount} 元。`
+                  : `存錢筒只有 ${child.saved} 元，離目標 ${amount} 元還差 ${amount - child.saved} 元。確定已經買了「${label}」？存錢筒會扣到 0 元。`
+                if (window.confirm(text)) onCompleteGoal(child.id)
               }}
             >
               目標達成，已經買了
@@ -675,7 +778,10 @@ function KidsTab({ childrenList, onPatchChild, onAddChild, onDeleteChild }) {
         <button
           className="lh-primary-button"
           onClick={() => {
-            if (!form.name.trim()) return
+            if (!form.name.trim()) {
+              window.alert('請填孩子名字。')
+              return
+            }
             onAddChild(form.name.trim(), form.line)
             setForm({ name: '', line: 'girl' })
           }}
@@ -688,7 +794,7 @@ function KidsTab({ childrenList, onPatchChild, onAddChild, onDeleteChild }) {
           <article key={item.id} className="lh-admin-row">
             <img src={(AVATAR[item.line] || AVATAR.girl).idle} alt="" />
             <div className="lh-inline-fields">
-              <input value={item.name} onChange={(e) => onPatchChild(item.id, { name: e.target.value })} aria-label="孩子名稱" />
+              <TextField value={item.name} label="孩子名字" onCommit={(name) => onPatchChild(item.id, { name })} aria-label="孩子名稱" />
               <span>{LINE_LABELS[item.line]}</span>
             </div>
             <div className="lh-row-actions">
@@ -711,6 +817,11 @@ function KidsTab({ childrenList, onPatchChild, onAddChild, onDeleteChild }) {
 function ParentsTab({ parents, onSetParents }) {
   const [form, setForm] = useState({ name: '', pin: '' })
   const update = (id, patch) => onSetParents(parents.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+  const pinError = (pin, selfId) => {
+    if (!/^\d{4}$/.test(pin)) return 'PIN 要剛好 4 個數字。'
+    if (parents.some((p) => p.id !== selfId && p.pin === pin)) return '這個 PIN 已經有其他家長在用，請換一個。'
+    return ''
+  }
   return (
     <>
       <section className="lh-admin-card">
@@ -721,7 +832,15 @@ function ParentsTab({ parents, onSetParents }) {
         <button
           className="lh-primary-button"
           onClick={() => {
-            if (!form.name.trim() || !/^\d{4}$/.test(form.pin)) return
+            if (!form.name.trim()) {
+              window.alert('請填家長名稱。')
+              return
+            }
+            const error = pinError(form.pin, null)
+            if (error) {
+              window.alert(error)
+              return
+            }
             const id = Math.max(0, ...parents.map((p) => p.id)) + 1
             onSetParents([...parents, { id, name: form.name.trim(), pin: form.pin }])
             setForm({ name: '', pin: '' })
@@ -735,10 +854,22 @@ function ParentsTab({ parents, onSetParents }) {
           <article key={p.id} className="lh-admin-row">
             <div className="lh-parent-avatar">{p.name.slice(0, 1) || '家'}</div>
             <div className="lh-inline-fields">
-              <input value={p.name} onChange={(e) => update(p.id, { name: e.target.value })} aria-label="家長名稱" />
-              <input type="password" inputMode="numeric" maxLength={4} value={p.pin} onChange={(e) => update(p.id, { pin: e.target.value.replace(/\D/g, '') })} aria-label="家長 PIN" />
+              <TextField value={p.name} label="家長名稱" onCommit={(name) => update(p.id, { name })} aria-label="家長名稱" />
+              <TextField
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={p.pin}
+                label="PIN"
+                validate={(pin) => pinError(pin, p.id)}
+                onCommit={(pin) => {
+                  update(p.id, { pin })
+                  window.alert(`${p.name}的 PIN 已改成新的 4 位數，下次進家長區請用新 PIN。`)
+                }}
+                aria-label="家長 PIN"
+              />
             </div>
-            <button onClick={() => onSetParents(parents.filter((x) => x.id !== p.id))} disabled={parents.length <= 1}>刪除</button>
+            <button onClick={() => window.confirm(`確定刪除家長「${p.name}」？刪除後這組 PIN 就不能進家長區。`) && onSetParents(parents.filter((x) => x.id !== p.id))} disabled={parents.length <= 1}>刪除</button>
           </article>
         ))}
       </div>
@@ -854,7 +985,7 @@ export default function ParentView(props) {
         </nav>
       </aside>
 
-      <main className="lh-parent-main">
+      <main className="lh-parent-main" key={child.id}>
         {tab === 'review' && <ReviewTab child={child} {...props} />}
         {tab === 'pay' && <PayTab child={child} {...props} />}
         {tab === 'jobs' && <JobsTab key={child.id} child={child} {...props} />}

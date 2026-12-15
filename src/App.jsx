@@ -159,6 +159,7 @@ export default function App() {
   function addExtraTask(childId, task) {
     const today = todayStr()
     updateChild(childId, (item) => {
+      if (taskIsLocked(item, today)) return item
       const withDay = ensureDay(item, today)
       const day = withDay.days[today]
       return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, makeExtraTask(task)] } } }

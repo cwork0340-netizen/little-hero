@@ -67,6 +67,7 @@ export default function CalendarView({ child }) {
                   {totals.all !== 0 && <b>{totals.all}</b>}
                   {totals.bonus > 0 && <i className="lh-cal-gift" aria-label="有爸媽獎勵">🎁</i>}
                   {totals.pending > 0 && <small>+{totals.pending} 待</small>}
+                  {totals.pending > 0 && <i className="lh-cal-dot" aria-label="有等確認的任務" />}
                 </button>
               )
             }),
@@ -77,6 +78,8 @@ export default function CalendarView({ child }) {
           ]
         })}
       </div>
+
+      <p className="lh-cal-legend"><i className="lh-cal-dot" /> 黃點：那天有等爸媽確認的錢，點一下看明細</p>
 
       <section className="lh-admin-card lh-day-detail">
         <h2>{formatFull(selected)}</h2>
