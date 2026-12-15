@@ -127,10 +127,10 @@ function ReviewRow({ date, task, time, onTime, onApprove, onReject }) {
       <img src={task.icon} alt="" />
       <div>
         <b>{task.label}　{task.pay} 元</b>
-        <span>{formatFull(date)}{task.tickedAt && `・孩子 ${task.tickedAt} 打勾`}</span>
+        <span>{formatFull(date)}{task.tickedAt && `・孩子 ${task.tickedAt} ${task.deadline ? '打卡' : '打勾'}`}</span>
         {task.deadline && (
           <div className="lh-review-time">
-            <span>{ruleText(task)}。實際幾點完成？</span>
+            <span>{ruleText(task)}。已自動填入孩子打卡的時間，如果孩子忘了按、事後才補，請改成實際時間。</span>
             <input type="time" value={time || ''} onChange={(e) => onTime(e.target.value)} aria-label="實際完成時間" />
             <em className={result.fine > 0 ? 'is-late' : ''}>
               {result.fine > 0
@@ -149,13 +149,18 @@ function ReviewRow({ date, task, time, onTime, onApprove, onReject }) {
 }
 
 function ReviewTab({ child, onReviewTask, onApproveAll }) {
-  const [times, setTimes] = useState({})
+  const [edited, setEdited] = useState({})
   const list = pendingTasks(child)
+  // 有期限的任務：沒改過就用孩子打卡的時間
+  const times = {}
+  for (const { task } of list) {
+    if (task.deadline) times[task.id] = edited[task.id] ?? task.tickedAt ?? ''
+  }
   return (
     <>
       <section className="lh-admin-card">
         <h2>等你確認的任務</h2>
-        <p>孩子打勾後會出現在這裡，確認過的才算錢。有期限的任務請填實際完成時間，不填就當作準時。</p>
+        <p>孩子打勾後會出現在這裡，確認過的才算錢。有期限的任務會自動帶入孩子打卡的時間，時間欄清空就當作準時。</p>
         {list.length > 1 && (
           <button className="lh-primary-button" onClick={() => onApproveAll(child.id, times)}>全部確認（{list.length} 項）</button>
         )}
@@ -167,7 +172,7 @@ function ReviewTab({ child, onReviewTask, onApproveAll }) {
             date={date}
             task={task}
             time={times[task.id]}
-            onTime={(value) => setTimes((t) => ({ ...t, [task.id]: value }))}
+            onTime={(value) => setEdited((t) => ({ ...t, [task.id]: value }))}
             onApprove={() => onReviewTask(child.id, date, task.id, true, times[task.id])}
             onReject={() => onReviewTask(child.id, date, task.id, false)}
           />

@@ -1,12 +1,31 @@
 import { AVATAR } from '../data/avatar.js'
 import { formatFull, todayStr, weekStartOf } from '../utils/date.js'
-import { dayTotals, earnedOf, isWeekPaid, weekSummary } from '../utils/ledger.js'
+import { dayTotals, earnedOf, isWeekPaid, lateResult, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
 
 const STATUS_TEXT = {
   todo: '',
   pending: '等確認',
   approved: '✓',
+}
+
+// 有期限的任務用「打卡」：孩子按下的時間就是完成時間
+function punchLabel(task) {
+  return task.label.includes('出門') ? '我出門了' : '打卡'
+}
+
+function taskNote(task) {
+  if (task.status === 'approved') {
+    return task.lateMinutes > 0 ? `遲到 ${task.lateMinutes} 分鐘，扣 ${task.fine} 元` : task.hint || ''
+  }
+  if (task.deadline && task.status === 'pending' && task.tickedAt) {
+    const r = lateResult(task, task.tickedAt)
+    return r.lateMinutes > 0
+      ? `${task.tickedAt} 打卡，遲到 ${r.lateMinutes} 分鐘，可能扣 ${r.fine} 元`
+      : `${task.tickedAt} 打卡，準時！`
+  }
+  if (task.deadline && task.status === 'todo') return `${task.deadline} 前按「${punchLabel(task)}」，按下的時間就是打卡時間。`
+  return task.hint || '做完點一下右邊的圈圈。'
 }
 
 function todayMessage(totals) {
@@ -98,23 +117,28 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
                   {task.extra && <em className="lh-extra-tag">加班</em>}
                   {task.deadline && <em className="lh-deadline-tag">{task.deadline} 前</em>}
                 </strong>
-                <small>
-                  {task.status === 'approved' && task.lateMinutes > 0
-                    ? `遲到 ${task.lateMinutes} 分鐘，扣 ${task.fine} 元`
-                    : task.hint || '做完點一下右邊的圈圈。'}
-                </small>
+                <small>{taskNote(task)}</small>
               </span>
               <span className={task.status === 'approved' && earnedOf(task) < task.pay ? 'lh-price is-cut' : 'lh-price'}>
                 {task.status === 'approved' ? earnedOf(task) : task.pay} 元
               </span>
-              <button
-                className={`lh-check is-${task.status}`}
-                onClick={() => onToggleTask(task.id)}
-                disabled={task.status === 'approved' || locked}
-                aria-label={`${task.label}：${task.status === 'todo' ? '標記完成' : STATUS_TEXT[task.status]}`}
-              >
-                {STATUS_TEXT[task.status]}
-              </button>
+              {task.deadline && task.status === 'todo' ? (
+                <button className="lh-punch" onClick={() => onToggleTask(task.id)} disabled={locked}>
+                  {punchLabel(task)}
+                </button>
+              ) : (
+                <button
+                  className={`lh-check is-${task.status}`}
+                  onClick={() => {
+                    if (task.deadline && task.status === 'pending' && !window.confirm('要取消打卡嗎？取消後要重新按一次，時間會重新記。')) return
+                    onToggleTask(task.id)
+                  }}
+                  disabled={task.status === 'approved' || locked}
+                  aria-label={`${task.label}：${task.status === 'todo' ? '標記完成' : STATUS_TEXT[task.status]}`}
+                >
+                  {STATUS_TEXT[task.status]}
+                </button>
+              )}
             </article>
           ))}
           {day.tasks.length === 0 && <p className="lh-empty">今天沒有打工。</p>}

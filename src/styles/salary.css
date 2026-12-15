@@ -244,3 +244,24 @@
 @media (max-width: 480px) {
   .lh-rule-fields input { width: 110px; }
 }
+
+/* 打卡按鈕（有期限的任務） */
+.lh-task { grid-template-columns: 56px minmax(0, 1fr) auto auto; }
+.lh-punch {
+  min-width: 96px;
+  min-height: 60px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--sky);
+  color: #164a66;
+  font-size: 18px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(22, 74, 102, 0.18);
+}
+.lh-punch:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 480px) {
+  .lh-task { grid-template-columns: 50px minmax(0, 1fr) auto auto; }
+  .lh-punch { min-width: 80px; min-height: 52px; font-size: 16px; padding: 0 10px; }
+}
