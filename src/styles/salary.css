@@ -173,3 +173,74 @@
   .lh-cal-cell b { font-size: 15px; }
   .lh-cal-grid { gap: 4px; grid-template-columns: repeat(7, minmax(0, 1fr)) 44px; }
 }
+
+/* 第二輪：期限、遲到扣款、罰金 */
+.lh-deadline-tag {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sky);
+  color: #164a66;
+  font-size: 12px;
+  font-style: normal;
+  vertical-align: middle;
+}
+.lh-price.is-cut { background: #ffe6e2; color: #a2392c; }
+.lh-price.is-negative, .is-negative { color: #c0392b; }
+.lh-wallet-row.is-negative b { color: #c0392b; }
+.lh-cal-cell.is-negative { background: #ffe6e2; }
+.lh-cal-cell.is-negative b { color: #c0392b; }
+.lh-cal-week.is-negative b { color: #c0392b; }
+
+.lh-day-picker { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.lh-day-picker button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--purple);
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(83, 62, 38, 0.06);
+}
+.lh-day-picker button.is-active { background: var(--purple); color: #fff; }
+
+.lh-rule-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.lh-rule-fields label { display: flex; flex-direction: column; gap: 4px; font-weight: 900; font-size: 13px; color: var(--muted); }
+.lh-rule-fields input { width: 130px; }
+.lh-link-button { border: 0; background: none; color: var(--purple); font-weight: 900; text-decoration: underline; cursor: pointer; min-height: 44px; }
+
+.lh-job-card { gap: 10px; }
+.lh-job-head { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.lh-job-head img { width: 44px; height: 44px; object-fit: contain; }
+.lh-job-head b, .lh-job-head span { display: block; }
+.lh-job-head span { margin-top: 3px; color: var(--muted); font-size: 13px; font-weight: 800; }
+.lh-job-head button, .lh-row-actions button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 13px;
+  color: var(--purple);
+  background: #f5edf8;
+  cursor: pointer;
+  font-weight: 900;
+}
+.lh-job-head button:disabled, .lh-row-actions button:disabled { color: #aaa; background: #eee; }
+.lh-job-edit { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 2px dashed var(--line); }
+
+.lh-review-row { align-items: start; }
+.lh-review-time { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lh-review-time span { margin: 0; width: 100%; }
+.lh-review-time input { width: 140px; }
+.lh-review-time em { font-style: normal; font-weight: 900; color: var(--green-dark); }
+.lh-review-time em.is-late { color: #c0392b; }
+
+.lh-fine { display: block; color: #c0392b; font-size: 12px; }
+.lh-slip-total p { margin: 2px 0; }
+.lh-check-field { display: flex; gap: 10px; align-items: center; font-weight: 900; }
+.lh-check-field input { width: 24px; height: 24px; }
+.lh-primary-button.is-fine { background: #d9534f; box-shadow: 0 12px 24px rgba(192, 57, 43, 0.2); }
+
+@media (max-width: 480px) {
+  .lh-rule-fields input { width: 110px; }
+}

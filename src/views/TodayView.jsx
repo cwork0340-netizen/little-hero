@@ -1,6 +1,6 @@
 import { AVATAR } from '../data/avatar.js'
 import { formatFull, todayStr, weekStartOf } from '../utils/date.js'
-import { dayTotals, isWeekPaid, weekSummary } from '../utils/ledger.js'
+import { dayTotals, earnedOf, isWeekPaid, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
 
 const STATUS_TEXT = {
@@ -58,9 +58,9 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
               <b>{money(totals.pending)}</b>
             </div>
           )}
-          <div className="lh-wallet-row is-week">
-            <span>這週薪水（週日發）</span>
-            <b>{money(week.total)}</b>
+          <div className={week.total < 0 ? 'lh-wallet-row is-week is-negative' : 'lh-wallet-row is-week'}>
+            <span>{week.total < 0 ? '這週要付罰金（週六結算）' : '這週薪水（週六結算）'}</span>
+            <b>{money(Math.abs(week.total))}</b>
           </div>
         </section>
 
@@ -86,17 +86,27 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
           <span className={percent === 100 ? 'lh-status is-done' : 'lh-status'}>{percent}%</span>
         </div>
 
-        {locked && <p className="lh-note-copy">這週的薪水已經發了，今天的打工不能再改。</p>}
+        {locked && <p className="lh-note-copy">這週已經結算了，今天的打工不能再改。</p>}
 
         <div className="lh-task-list">
           {day.tasks.map((task) => (
             <article key={task.id} className={`lh-task is-${task.status}`}>
               <span className="lh-task-icon"><img src={task.icon} alt="" /></span>
               <span className="lh-task-text">
-                <strong>{task.label}{task.extra && <em className="lh-extra-tag">加班</em>}</strong>
-                <small>{task.hint || '做完點一下右邊的圈圈。'}</small>
+                <strong>
+                  {task.label}
+                  {task.extra && <em className="lh-extra-tag">加班</em>}
+                  {task.deadline && <em className="lh-deadline-tag">{task.deadline} 前</em>}
+                </strong>
+                <small>
+                  {task.status === 'approved' && task.lateMinutes > 0
+                    ? `遲到 ${task.lateMinutes} 分鐘，扣 ${task.fine} 元`
+                    : task.hint || '做完點一下右邊的圈圈。'}
+                </small>
               </span>
-              <span className="lh-price">{task.pay} 元</span>
+              <span className={task.status === 'approved' && earnedOf(task) < task.pay ? 'lh-price is-cut' : 'lh-price'}>
+                {task.status === 'approved' ? earnedOf(task) : task.pay} 元
+              </span>
               <button
                 className={`lh-check is-${task.status}`}
                 onClick={() => onToggleTask(task.id)}

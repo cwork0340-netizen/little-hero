@@ -1,7 +1,7 @@
-import { CHILDREN_INIT, makeChild } from '../data/tasks.js'
+import { CHILDREN_INIT, EVERY_DAY, TASK_ICON_CHOICES, makeChild } from '../data/tasks.js'
 
 const KEY = 'little-hero-v1'
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 export const DEFAULT_PARENTS = [
   { id: 1, name: '家長 1', pin: '1234' },
@@ -30,16 +30,46 @@ function migrateOldChild(child, index) {
   return makeChild(num(child?.id, index + 1), name, line)
 }
 
-function normalizeChild(child, index) {
+function normalizeJob(job) {
+  const days = Array.isArray(job?.days) ? job.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : EVERY_DAY
+  return {
+    id: num(job?.id, Date.now()),
+    icon: typeof job?.icon === 'string' && job.icon ? job.icon : TASK_ICON_CHOICES[0],
+    label: isText(job?.label) ? job.label : '任務',
+    hint: typeof job?.hint === 'string' ? job.hint : '',
+    pay: num(job?.pay),
+    days: [...new Set(days)].sort(),
+    deadline: /^\d{2}:\d{2}$/.test(job?.deadline || '') ? job.deadline : '',
+    lateStep: Math.max(1, num(job?.lateStep, 5)),
+    lateFine: Math.max(0, num(job?.lateFine, 1)),
+  }
+}
+
+// 第 7 版是「平日／假日兩套清單」，合併成一份，用星期幾區分
+function mergeV7Jobs(jobs) {
+  const merged = []
+  const add = (list, days) => {
+    for (const job of Array.isArray(list) ? list : []) {
+      const same = merged.find((item) => item.label === job.label && item.pay === job.pay)
+      if (same) same.days = [...new Set([...same.days, ...days])].sort()
+      else merged.push({ ...job, days })
+    }
+  }
+  add(jobs?.weekday, [1, 2, 3, 4, 5])
+  add(jobs?.weekend, [0, 6])
+  return merged
+}
+
+function normalizeChild(child, index, version) {
   const base = makeChild(num(child?.id, index + 1), isText(child?.name) ? child.name : `孩子 ${index + 1}`, child?.line === 'boy' ? 'boy' : 'girl')
+  const fromV7 = version < 8
+  const rawJobs = fromV7 ? mergeV7Jobs(child?.jobs) : child?.jobs
   return {
     ...base,
-    jobs: {
-      weekday: Array.isArray(child?.jobs?.weekday) ? child.jobs.weekday : base.jobs.weekday,
-      weekend: Array.isArray(child?.jobs?.weekend) ? child.jobs.weekend : base.jobs.weekend,
-    },
-    days: child?.days && typeof child.days === 'object' ? child.days : {},
-    payslips: Array.isArray(child?.payslips) ? child.payslips : [],
+    jobs: Array.isArray(rawJobs) && rawJobs.length ? rawJobs.map(normalizeJob) : base.jobs,
+    // 第 7 版的週是「週一到週日」，跟現在的「週日到週六」對不起來，試玩紀錄直接清掉
+    days: !fromV7 && child?.days && typeof child.days === 'object' ? child.days : {},
+    payslips: !fromV7 && Array.isArray(child?.payslips) ? child.payslips : [],
     saved: num(child?.saved),
     goal: child?.goal && isText(child.goal.label) && child.goal.amount > 0 ? child.goal : null,
     goalsDone: Array.isArray(child?.goalsDone) ? child.goalsDone : [],
@@ -56,8 +86,14 @@ export function loadState() {
     if (!raw) return null
     const state = JSON.parse(raw)
     if (!state || !Array.isArray(state.children) || !state.children.length) return null
-    const isOld = Number(state.version || 0) < SCHEMA_VERSION
-    const children = state.children.map(isOld ? migrateOldChild : normalizeChild)
+    const version = Number(state.version || 0)
+    let children = version < 7
+      ? state.children.map(migrateOldChild)
+      : state.children.map((child, index) => normalizeChild(child, index, version))
+    // 第 8 版起只留菲菲（之後家長可以自己再新增孩子）
+    if (version < 8 && children.some((child) => child.name === '菲菲')) {
+      children = children.filter((child) => child.name === '菲菲')
+    }
     const legacyPin = /^\d{4}$/.test(state.parentPin) ? state.parentPin : '1234'
     const parents = Array.isArray(state.parents) && state.parents.length
       ? state.parents.map(normalizeParent)

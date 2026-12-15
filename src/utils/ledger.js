@@ -4,12 +4,13 @@
 //   todo     還沒做
 //   pending  孩子打勾了，等家長確認
 //   approved 家長確認過，算錢
+//
+// 有期限的任務，家長確認時填「實際完成時間」：
+//   遲到分鐘 = 實際時間 − 期限
+//   扣款     = 無條件進位(遲到分鐘 ÷ 每幾分鐘) × 每次扣幾元
+//   實拿     = 價錢 − 扣款（可以是負數，負數就是罰金）
 import { newId } from '../data/tasks.js'
-import { addDays, isWeekend, todayStr, weekDates, weekStartOf } from './date.js'
-
-export function templateKey(date) {
-  return isWeekend(date) ? 'weekend' : 'weekday'
-}
+import { addDays, dayOfWeek, timeToMinutes, todayStr, weekDates, weekStartOf } from './date.js'
 
 function taskFromJob(job) {
   return {
@@ -19,37 +20,44 @@ function taskFromJob(job) {
     label: job.label,
     hint: job.hint || '',
     pay: job.pay,
+    deadline: job.deadline || '',
+    lateStep: job.lateStep || 5,
+    lateFine: job.lateFine || 0,
     status: 'todo',
     extra: false,
   }
 }
 
-export function makeExtraTask({ icon, label, hint = '', pay }) {
-  return { id: newId(), jobId: null, icon, label, hint, pay, status: 'todo', extra: true }
+export function makeExtraTask({ icon, label, hint = '', pay, deadline = '', lateStep = 5, lateFine = 0 }) {
+  return { id: newId(), jobId: null, icon, label, hint, pay, deadline, lateStep, lateFine, status: 'todo', extra: true }
 }
 
-// 當天第一次打開時，依平日／假日清單產生當天的任務
+export function jobsForDate(child, date) {
+  const dow = dayOfWeek(date)
+  return child.jobs.filter((job) => job.days.includes(dow))
+}
+
+// 當天第一次打開時，依固定任務產生當天的清單
 export function ensureDay(child, date = todayStr()) {
   if (child.days[date]) return child
-  const tasks = (child.jobs[templateKey(date)] || []).map(taskFromJob)
+  const tasks = jobsForDate(child, date).map(taskFromJob)
   return { ...child, days: { ...child.days, [date]: { tasks } } }
 }
 
-// 家長改了打工清單後，讓「今天」跟著更新（已打勾的任務不動）
+// 家長改了固定任務後，讓「今天」跟著更新（已打勾的任務不動）
 export function syncDayWithTemplate(child, date = todayStr()) {
   const day = child.days[date]
   if (!day || isWeekPaid(child, weekStartOf(date))) return child
-  const jobs = child.jobs[templateKey(date)] || []
+  const jobs = jobsForDate(child, date)
   const jobIds = new Set(jobs.map((job) => job.id))
   const kept = day.tasks.filter((task) => task.extra || task.status !== 'todo' || jobIds.has(task.jobId))
   const updated = kept.map((task) => {
     if (task.extra || task.status !== 'todo') return task
     const job = jobs.find((item) => item.id === task.jobId)
-    return job ? { ...task, icon: job.icon, label: job.label, hint: job.hint || '', pay: job.pay } : task
+    return job ? { ...taskFromJob(job), id: task.id } : task
   })
   const existing = new Set(updated.map((task) => task.jobId))
   const added = jobs.filter((job) => !existing.has(job.id)).map(taskFromJob)
-  // 依清單順序排列，臨時打工放最後
   const ordered = [
     ...jobs.map((job) => updated.find((task) => task.jobId === job.id) || added.find((task) => task.jobId === job.id)).filter(Boolean),
     ...updated.filter((task) => task.extra || !jobIds.has(task.jobId)),
@@ -64,6 +72,29 @@ export function updateTask(child, date, taskId, patch) {
   return { ...child, days: { ...child.days, [date]: { ...day, tasks } } }
 }
 
+// 依實際完成時間算遲到與扣款；沒填時間或沒有期限就當作準時
+export function lateResult(task, actualTime) {
+  const deadline = timeToMinutes(task.deadline)
+  const actual = timeToMinutes(actualTime)
+  if (deadline === null || actual === null || actual <= deadline) {
+    return { lateMinutes: 0, fine: 0, earned: task.pay }
+  }
+  const lateMinutes = actual - deadline
+  const step = Math.max(1, task.lateStep || 1)
+  const fine = Math.ceil(lateMinutes / step) * (task.lateFine || 0)
+  return { lateMinutes, fine, earned: task.pay - fine }
+}
+
+// 確認任務：寫入實際時間與實拿金額
+export function approvePatch(task, actualTime = '') {
+  const result = lateResult(task, actualTime)
+  return { status: 'approved', actualTime: actualTime || '', ...result }
+}
+
+export function earnedOf(task) {
+  return Number.isFinite(task.earned) ? task.earned : task.pay
+}
+
 export function dayTotals(day) {
   const tasks = day?.tasks || []
   let approved = 0
@@ -72,7 +103,7 @@ export function dayTotals(day) {
   let doneCount = 0
   for (const task of tasks) {
     if (task.status === 'approved') {
-      approved += task.pay
+      approved += earnedOf(task)
       doneCount += 1
     } else if (task.status === 'pending') {
       pending += task.pay
@@ -95,6 +126,8 @@ export function weekSummary(child, weekStart) {
   const dates = weekDates(weekStart)
   const items = new Map()
   let total = 0
+  let base = 0
+  let fines = 0
   let pending = 0
   let pendingCount = 0
   for (const date of dates) {
@@ -104,11 +137,18 @@ export function weekSummary(child, weekStart) {
         pendingCount += 1
       }
       if (task.status !== 'approved') continue
-      total += task.pay
+      const earned = earnedOf(task)
+      const fine = task.fine || 0
+      total += earned
+      base += task.pay
+      fines += fine
       const key = `${task.label}|${task.pay}`
-      const item = items.get(key) || { label: task.label, pay: task.pay, count: 0, subtotal: 0 }
+      const item = items.get(key) || { label: task.label, pay: task.pay, count: 0, base: 0, fine: 0, lateCount: 0, subtotal: 0 }
       item.count += 1
-      item.subtotal += task.pay
+      item.base += task.pay
+      item.fine += fine
+      if (fine > 0) item.lateCount += 1
+      item.subtotal += earned
       items.set(key, item)
     }
   }
@@ -117,6 +157,8 @@ export function weekSummary(child, weekStart) {
     weekEnd: addDays(weekStart, 6),
     dates,
     total,
+    base,
+    fines,
     pending,
     pendingCount,
     items: [...items.values()].sort((a, b) => b.subtotal - a.subtotal),
@@ -124,7 +166,7 @@ export function weekSummary(child, weekStart) {
   }
 }
 
-// 可以發薪的週：還沒發過、已經到了週日（或已過完），而且有賺錢或有待確認的任務
+// 可以結算的週：還沒結算、已經到了週六（或已過完），而且有紀錄
 export function payableWeeks(child, today = todayStr()) {
   const thisWeek = weekStartOf(today)
   const starts = new Set(Object.keys(child.days).map(weekStartOf))
@@ -133,7 +175,7 @@ export function payableWeeks(child, today = todayStr()) {
     .filter((start) => start < thisWeek || addDays(start, 6) === today)
     .sort()
     .map((start) => weekSummary(child, start))
-    .filter((week) => week.total > 0 || week.pendingCount > 0)
+    .filter((week) => week.total !== 0 || week.pendingCount > 0 || week.items.length > 0)
 }
 
 export function pendingTasks(child) {
@@ -146,14 +188,20 @@ export function pendingTasks(child) {
   return list
 }
 
-export function makePayslip(week, saved, paidBy) {
+// 結算紀錄
+//   total > 0：發薪，saved 是放進存錢筒的錢
+//   total < 0：孩子付罰金，fromPiggy 是從存錢筒扣的錢，其餘付現金
+export function makePayslip(week, { saved = 0, fromPiggy = 0 }, paidBy) {
   return {
     id: newId(),
     weekStart: week.weekStart,
     weekEnd: week.weekEnd,
     total: week.total,
+    base: week.base,
+    fines: week.fines,
     items: week.items,
     saved,
+    fromPiggy,
     paidAt: todayStr(),
     paidBy,
   }

@@ -29,7 +29,7 @@ export default function GoalView({ child, onSetGoal }) {
       <section className="lh-piggy">
         <span>存錢筒裡有</span>
         <b>{money(child.saved)}</b>
-        <small>每週發薪時，爸媽會記下你放進存錢筒多少錢。</small>
+        <small>每週六結算時，爸媽會記下你放進存錢筒多少錢。</small>
       </section>
 
       {goal && !editing && (

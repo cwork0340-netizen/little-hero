@@ -1,14 +1,31 @@
 import { useState } from 'react'
 import { AVATAR, LINE_LABELS } from '../data/avatar.js'
-import { TASK_ICON_CHOICES, makeJob } from '../data/tasks.js'
-import { formatFull, formatMonthDay, todayStr, weekStartOf } from '../utils/date.js'
-import { payableWeeks, pendingTasks, weekSummary } from '../utils/ledger.js'
+import { EVERY_DAY, TASK_ICON_CHOICES, makeJob } from '../data/tasks.js'
+import { WEEKDAY_LABELS, formatFull, formatMonthDay, todayStr, weekStartOf } from '../utils/date.js'
+import { lateResult, payableWeeks, pendingTasks, weekSummary } from '../utils/ledger.js'
 import ChildSwitcher from './ChildSwitcher.jsx'
 import { money } from './money.js'
 
 function toPay(value) {
   const n = Math.round(Number(value))
   return Number.isFinite(n) && n >= 0 ? Math.min(n, 9999) : 0
+}
+
+function toPositive(value, fallback) {
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : fallback
+}
+
+function daysText(days) {
+  if (days.length === 7) return '每天'
+  if (days.join() === '1,2,3,4,5') return '週一到週五'
+  if (days.join() === '0,6') return '週六、週日'
+  return days.map((d) => `週${WEEKDAY_LABELS[d]}`).join('、') || '沒有選日子'
+}
+
+export function ruleText(task) {
+  if (!task.deadline) return ''
+  return `${task.deadline} 前，每遲 ${task.lateStep} 分鐘扣 ${task.lateFine} 元`
 }
 
 function IconPicker({ value, onChange }) {
@@ -23,47 +40,137 @@ function IconPicker({ value, onChange }) {
   )
 }
 
-function NewJobForm({ title, buttonText, onSubmit }) {
-  const [form, setForm] = useState({ icon: TASK_ICON_CHOICES[0], label: '', hint: '', pay: '' })
+// 星期幾勾選，順序照台灣習慣：一二三四五六日
+function DayPicker({ value, onChange }) {
+  const order = [1, 2, 3, 4, 5, 6, 0]
+  function toggle(day) {
+    const next = value.includes(day) ? value.filter((d) => d !== day) : [...value, day]
+    onChange(next.sort())
+  }
+  return (
+    <div className="lh-day-picker" role="group" aria-label="哪幾天出現">
+      {order.map((day) => (
+        <button key={day} className={value.includes(day) ? 'is-active' : ''} onClick={() => toggle(day)}>
+          {WEEKDAY_LABELS[day]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// 期限與遲到扣款設定
+function RuleFields({ value, onChange }) {
+  return (
+    <div className="lh-rule-fields">
+      <label>
+        <span>期限（可不填）</span>
+        <input type="time" value={value.deadline} onChange={(e) => onChange({ deadline: e.target.value })} />
+      </label>
+      {value.deadline && (
+        <>
+          <label>
+            <span>每遲幾分鐘</span>
+            <input type="number" inputMode="numeric" min="1" value={value.lateStep} onChange={(e) => onChange({ lateStep: e.target.value })} />
+          </label>
+          <label>
+            <span>扣幾元</span>
+            <input type="number" inputMode="numeric" min="0" value={value.lateFine} onChange={(e) => onChange({ lateFine: e.target.value })} />
+          </label>
+          {value.deadline && (
+            <button className="lh-link-button" onClick={() => onChange({ deadline: '' })}>拿掉期限</button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+const EMPTY_FORM = { icon: TASK_ICON_CHOICES[0], label: '', hint: '', pay: '', days: EVERY_DAY, deadline: '', lateStep: 5, lateFine: 1 }
+
+function NewJobForm({ title, buttonText, withDays, onSubmit }) {
+  const [form, setForm] = useState(EMPTY_FORM)
+  const patch = (p) => setForm((f) => ({ ...f, ...p }))
   function submit() {
     if (!form.label.trim()) return
-    onSubmit({ icon: form.icon, label: form.label.trim(), hint: form.hint.trim(), pay: toPay(form.pay) })
-    setForm({ icon: form.icon, label: '', hint: '', pay: '' })
+    if (withDays && form.days.length === 0) return
+    onSubmit({
+      icon: form.icon,
+      label: form.label.trim(),
+      hint: form.hint.trim(),
+      pay: toPay(form.pay),
+      days: form.days,
+      deadline: form.deadline,
+      lateStep: toPositive(form.lateStep, 5),
+      lateFine: toPay(form.lateFine),
+    })
+    setForm({ ...EMPTY_FORM, icon: form.icon })
   }
   return (
     <section className="lh-admin-card">
       <h2>{title}</h2>
-      <IconPicker value={form.icon} onChange={(icon) => setForm((f) => ({ ...f, icon }))} />
-      <input value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder="任務名稱，例如：洗車" />
-      <input value={form.hint} onChange={(e) => setForm((f) => ({ ...f, hint: e.target.value }))} placeholder="給孩子看的短提醒（可不填）" />
-      <input type="number" inputMode="numeric" min="0" value={form.pay} onChange={(e) => setForm((f) => ({ ...f, pay: e.target.value }))} placeholder="價錢（元）" />
+      <IconPicker value={form.icon} onChange={(icon) => patch({ icon })} />
+      <input value={form.label} onChange={(e) => patch({ label: e.target.value })} placeholder="任務名稱，例如：出門上課" />
+      <input value={form.hint} onChange={(e) => patch({ hint: e.target.value })} placeholder="給孩子看的短提醒（可不填）" />
+      <input type="number" inputMode="numeric" min="0" value={form.pay} onChange={(e) => patch({ pay: e.target.value })} placeholder="價錢（元）" />
+      {withDays && <DayPicker value={form.days} onChange={(days) => patch({ days })} />}
+      <RuleFields value={form} onChange={patch} />
       <button className="lh-primary-button" onClick={submit}>{buttonText}</button>
     </section>
   )
 }
 
 // ── 待確認 ──
+function ReviewRow({ date, task, time, onTime, onApprove, onReject }) {
+  const result = lateResult(task, time)
+  return (
+    <article className="lh-admin-row lh-review-row">
+      <img src={task.icon} alt="" />
+      <div>
+        <b>{task.label}　{task.pay} 元</b>
+        <span>{formatFull(date)}{task.tickedAt && `・孩子 ${task.tickedAt} 打勾`}</span>
+        {task.deadline && (
+          <div className="lh-review-time">
+            <span>{ruleText(task)}。實際幾點完成？</span>
+            <input type="time" value={time || ''} onChange={(e) => onTime(e.target.value)} aria-label="實際完成時間" />
+            <em className={result.fine > 0 ? 'is-late' : ''}>
+              {result.fine > 0
+                ? `遲到 ${result.lateMinutes} 分鐘，扣 ${result.fine} 元，實拿 ${result.earned} 元`
+                : '準時，全額'}
+            </em>
+          </div>
+        )}
+      </div>
+      <div className="lh-row-actions">
+        <button className="is-ok" onClick={onApprove}>確認</button>
+        <button onClick={onReject}>退回</button>
+      </div>
+    </article>
+  )
+}
+
 function ReviewTab({ child, onReviewTask, onApproveAll }) {
+  const [times, setTimes] = useState({})
   const list = pendingTasks(child)
   return (
     <>
       <section className="lh-admin-card">
-        <h2>等你確認的打工</h2>
-        <p>孩子打勾後會出現在這裡，確認過的才算錢。</p>
+        <h2>等你確認的任務</h2>
+        <p>孩子打勾後會出現在這裡，確認過的才算錢。有期限的任務請填實際完成時間，不填就當作準時。</p>
         {list.length > 1 && (
-          <button className="lh-primary-button" onClick={() => onApproveAll(child.id)}>全部確認（{list.length} 項）</button>
+          <button className="lh-primary-button" onClick={() => onApproveAll(child.id, times)}>全部確認（{list.length} 項）</button>
         )}
       </section>
       <div className="lh-admin-list">
         {list.map(({ date, task }) => (
-          <article key={task.id} className="lh-admin-row">
-            <img src={task.icon} alt="" />
-            <div><b>{task.label}　{task.pay} 元</b><span>{formatFull(date)}</span></div>
-            <div className="lh-row-actions">
-              <button className="is-ok" onClick={() => onReviewTask(child.id, date, task.id, true)}>確認</button>
-              <button onClick={() => onReviewTask(child.id, date, task.id, false)}>退回</button>
-            </div>
-          </article>
+          <ReviewRow
+            key={task.id}
+            date={date}
+            task={task}
+            time={times[task.id]}
+            onTime={(value) => setTimes((t) => ({ ...t, [task.id]: value }))}
+            onApprove={() => onReviewTask(child.id, date, task.id, true, times[task.id])}
+            onReject={() => onReviewTask(child.id, date, task.id, false)}
+          />
         ))}
         {list.length === 0 && <p className="lh-empty">目前沒有要確認的。</p>}
       </div>
@@ -71,17 +178,20 @@ function ReviewTab({ child, onReviewTask, onApproveAll }) {
   )
 }
 
-// ── 發薪 ──
+// ── 結算 ──
 function PayslipItems({ items }) {
-  if (!items.length) return <p className="lh-note-copy">這週沒有確認過的打工。</p>
+  if (!items.length) return <p className="lh-note-copy">這週沒有確認過的任務。</p>
   return (
     <table className="lh-slip">
       <tbody>
         {items.map((item) => (
           <tr key={`${item.label}-${item.pay}`}>
             <td>{item.label}</td>
-            <td>{item.pay} 元 × {item.count}</td>
-            <td>{money(item.subtotal)}</td>
+            <td>
+              {item.pay} 元 × {item.count}
+              {item.fine > 0 && <small className="lh-fine">遲到 {item.lateCount} 次，扣 {item.fine} 元</small>}
+            </td>
+            <td className={item.subtotal < 0 ? 'is-negative' : ''}>{money(item.subtotal)}</td>
           </tr>
         ))}
       </tbody>
@@ -89,48 +199,78 @@ function PayslipItems({ items }) {
   )
 }
 
+function SlipTotal({ week }) {
+  return (
+    <div className="lh-slip-total">
+      {week.fines > 0 && <p>應得 {money(week.base)}，遲到扣 {money(week.fines)}</p>}
+      {week.total >= 0
+        ? <p>實發 <b>{money(week.total)}</b></p>
+        : <p className="is-negative">要付罰金 <b>{money(-week.total)}</b></p>}
+    </div>
+  )
+}
+
 function PayCard({ child, week, onPayWeek }) {
   const [saved, setSaved] = useState('')
+  const [usePiggy, setUsePiggy] = useState(false)
   const blocked = week.pendingCount > 0
+  const fine = -week.total
+  const piggyPart = usePiggy ? Math.min(child.saved, fine) : 0
+
+  function settle() {
+    if (week.total >= 0) {
+      const keep = Math.min(toPay(saved), week.total)
+      if (window.confirm(`確定已發給${child.name} ${week.total} 元現金，其中 ${keep} 元放進存錢筒？`)) {
+        onPayWeek(child.id, week.weekStart, { saved: keep })
+      }
+    } else {
+      const cash = fine - piggyPart
+      const text = piggyPart > 0
+        ? `確定${child.name}這週罰金 ${fine} 元：從存錢筒扣 ${piggyPart} 元${cash > 0 ? `，另付現金 ${cash} 元` : ''}？`
+        : `確定${child.name}已付現金罰金 ${fine} 元？`
+      if (window.confirm(text)) onPayWeek(child.id, week.weekStart, { usePiggy })
+    }
+  }
+
   return (
     <section className="lh-admin-card lh-pay-card">
-      <h2>{formatMonthDay(week.weekStart)} – {formatMonthDay(week.weekEnd)} 薪水單</h2>
+      <h2>{formatMonthDay(week.weekStart)} – {formatMonthDay(week.weekEnd)} 結算單</h2>
       <PayslipItems items={week.items} />
-      <p className="lh-slip-total">合計 <b>{money(week.total)}</b></p>
+      <SlipTotal week={week} />
       {blocked ? (
-        <p className="lh-warn">還有 {week.pendingCount} 項待確認，先到「待確認」處理完才能發薪。</p>
+        <p className="lh-warn">還有 {week.pendingCount} 項待確認，先到「待確認」處理完才能結算。</p>
       ) : (
         <>
           {week.weekEnd === todayStr() && (
-            <p className="lh-note-copy">發薪後這一週（包含今天）就不能再打勾，建議今天的打工都做完、確認完再發。</p>
+            <p className="lh-note-copy">結算後這一週（包含今天）就不能再打勾，建議今天的任務都做完、確認完再結算。</p>
           )}
-          <label className="lh-field">
-            <span>這週放進存錢筒多少？</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min="0"
-              max={week.total}
-              value={saved}
-              onChange={(e) => setSaved(e.target.value)}
-              placeholder="0"
-            />
-          </label>
-          <button
-            className="lh-primary-button"
-            onClick={() => {
-              const keep = Math.min(toPay(saved), week.total)
-              if (window.confirm(`確定已發給${child.name} ${week.total} 元現金，其中 ${keep} 元放進存錢筒？`)) {
-                onPayWeek(child.id, week.weekStart, keep)
-              }
-            }}
-          >
-            已發放 {money(week.total)} 現金
+          {week.total >= 0 ? (
+            <label className="lh-field">
+              <span>這週放進存錢筒多少？</span>
+              <input type="number" inputMode="numeric" min="0" max={week.total} value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="0" />
+            </label>
+          ) : (
+            <label className="lh-check-field">
+              <input type="checkbox" checked={usePiggy} onChange={(e) => setUsePiggy(e.target.checked)} disabled={child.saved <= 0} />
+              <span>
+                從存錢筒扣（存錢筒有 {money(child.saved)}）
+                {usePiggy && `：扣 ${piggyPart} 元${fine - piggyPart > 0 ? `，另付現金 ${fine - piggyPart} 元` : ''}`}
+              </span>
+            </label>
+          )}
+          <button className={week.total >= 0 ? 'lh-primary-button' : 'lh-primary-button is-fine'} onClick={settle}>
+            {week.total >= 0 ? `已發放 ${money(week.total)} 現金` : `已收到罰金 ${money(fine)}`}
           </button>
         </>
       )}
     </section>
   )
+}
+
+function slipText(slip) {
+  if (slip.total >= 0) return `發 ${money(slip.total)}（存 ${slip.saved || 0}）`
+  const fine = -slip.total
+  return slip.fromPiggy ? `罰 ${money(fine)}（存錢筒扣 ${slip.fromPiggy}）` : `罰 ${money(fine)}（付現金）`
 }
 
 function PayTab({ child, onPayWeek }) {
@@ -142,23 +282,24 @@ function PayTab({ child, onPayWeek }) {
     <>
       {weeks.map((week) => <PayCard key={week.weekStart} child={child} week={week} onPayWeek={onPayWeek} />)}
       {weeks.length === 0 && (
-        <section className="lh-admin-card"><h2>發薪日</h2><p>每週日可以發這一週的薪水，目前沒有要發的。</p></section>
+        <section className="lh-admin-card"><h2>每週六結算</h2><p>週六可以結算這一週（週日到週六），目前沒有要結算的。</p></section>
       )}
       {showRunning && (
         <section className="lh-admin-card">
-          <h2>這週到目前（週日發）</h2>
+          <h2>這週到目前（週六結算）</h2>
           <PayslipItems items={thisWeek.items} />
-          <p className="lh-slip-total">目前 <b>{money(thisWeek.total)}</b>{thisWeek.pendingCount > 0 && `，另有 ${thisWeek.pendingCount} 項待確認`}</p>
+          <SlipTotal week={thisWeek} />
+          {thisWeek.pendingCount > 0 && <p className="lh-note-copy">另有 {thisWeek.pendingCount} 項待確認。</p>}
         </section>
       )}
       {child.payslips.length > 0 && (
         <section className="lh-admin-card">
-          <h2>發薪紀錄</h2>
+          <h2>結算紀錄</h2>
           <div className="lh-history">
             {[...child.payslips].reverse().map((slip) => (
               <div key={slip.id}>
                 <span>{formatMonthDay(slip.weekStart)} – {formatMonthDay(slip.weekEnd)}</span>
-                <b>{money(slip.total)}（存 {slip.saved}）・{slip.paidBy} {slip.paidAt} 發</b>
+                <b>{slipText(slip)}・{slip.paidBy} {slip.paidAt}</b>
               </div>
             ))}
           </div>
@@ -168,67 +309,93 @@ function PayTab({ child, onPayWeek }) {
   )
 }
 
-// ── 打工清單 ──
+// ── 固定任務 ──
+function JobCard({ job, first, last, onChange, onMove, onRemove }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <article className="lh-admin-card lh-job-card">
+      <div className="lh-job-head">
+        <img src={job.icon} alt="" />
+        <div>
+          <b>{job.label}　{job.pay} 元</b>
+          <span>{daysText(job.days)}{job.deadline && `・${ruleText(job)}`}</span>
+        </div>
+        <div className="lh-row-actions">
+          <button onClick={() => onMove(-1)} disabled={first} aria-label="往上">↑</button>
+          <button onClick={() => onMove(1)} disabled={last} aria-label="往下">↓</button>
+          <button onClick={() => setOpen((v) => !v)}>{open ? '收起' : '修改'}</button>
+        </div>
+      </div>
+      {open && (
+        <div className="lh-job-edit">
+          <IconPicker value={job.icon} onChange={(icon) => onChange({ icon })} />
+          <input value={job.label} onChange={(e) => onChange({ label: e.target.value })} aria-label="任務名稱" />
+          <input value={job.hint} onChange={(e) => onChange({ hint: e.target.value })} placeholder="給孩子看的短提醒" aria-label="提醒" />
+          <label className="lh-pay-input">
+            <input type="number" inputMode="numeric" min="0" value={job.pay} onChange={(e) => onChange({ pay: toPay(e.target.value) })} aria-label="價錢" />
+            <span>元</span>
+          </label>
+          <DayPicker value={job.days} onChange={(days) => onChange({ days })} />
+          <RuleFields
+            value={job}
+            onChange={(p) => onChange({
+              ...p,
+              ...(p.lateStep !== undefined ? { lateStep: toPositive(p.lateStep, 1) } : {}),
+              ...(p.lateFine !== undefined ? { lateFine: toPay(p.lateFine) } : {}),
+            })}
+          />
+          <button className="lh-secondary-button" onClick={() => window.confirm(`確定刪除「${job.label}」？`) && onRemove()}>刪除這項任務</button>
+        </div>
+      )}
+    </article>
+  )
+}
+
 function JobsTab({ child, onSetJobs, onAddExtraTask, onRemoveTodayTask }) {
-  const [key, setKey] = useState('weekday')
-  const jobs = child.jobs[key]
+  const jobs = child.jobs
   const today = todayStr()
   const todayTasks = child.days[today]?.tasks || []
 
   function update(index, patch) {
-    onSetJobs(child.id, key, jobs.map((job, i) => (i === index ? { ...job, ...patch } : job)))
+    onSetJobs(child.id, jobs.map((job, i) => (i === index ? { ...job, ...patch } : job)))
   }
   function move(index, delta) {
     const next = [...jobs]
     const target = index + delta
     if (target < 0 || target >= next.length) return
     ;[next[index], next[target]] = [next[target], next[index]]
-    onSetJobs(child.id, key, next)
-  }
-  function remove(index) {
-    onSetJobs(child.id, key, jobs.filter((_, i) => i !== index))
+    onSetJobs(child.id, next)
   }
 
   return (
     <>
       <section className="lh-admin-card">
-        <h2>每天固定的打工</h2>
-        <p>平日（週一到週五）和假日（週六、週日）各一套，每天會自動出現。改了之後，今天還沒打勾的項目也會跟著改。</p>
-        <div className="lh-segmented">
-          <button className={key === 'weekday' ? 'is-active' : ''} onClick={() => setKey('weekday')}>平日</button>
-          <button className={key === 'weekend' ? 'is-active' : ''} onClick={() => setKey('weekend')}>假日</button>
-        </div>
+        <h2>常態任務</h2>
+        <p>每項任務可以選星期幾出現、設定期限和遲到扣多少。遲到扣款可以扣到負數，負的就是罰金。改了之後，今天還沒打勾的項目會跟著改。</p>
       </section>
 
-      <div className="lh-admin-list">
-        {jobs.map((job, index) => (
-          <article key={job.id} className="lh-admin-row lh-job-row">
-            <img src={job.icon} alt="" />
-            <div className="lh-inline-fields">
-              <input value={job.label} onChange={(e) => update(index, { label: e.target.value })} aria-label="任務名稱" />
-              <label className="lh-pay-input">
-                <input type="number" inputMode="numeric" min="0" value={job.pay} onChange={(e) => update(index, { pay: toPay(e.target.value) })} aria-label="價錢" />
-                <span>元</span>
-              </label>
-            </div>
-            <div className="lh-row-actions">
-              <button onClick={() => move(index, -1)} disabled={index === 0} aria-label="往上">↑</button>
-              <button onClick={() => move(index, 1)} disabled={index === jobs.length - 1} aria-label="往下">↓</button>
-              <button onClick={() => remove(index)}>刪除</button>
-            </div>
-          </article>
-        ))}
-        {jobs.length === 0 && <p className="lh-empty">這套清單還是空的。</p>}
-      </div>
+      {jobs.map((job, index) => (
+        <JobCard
+          key={job.id}
+          job={job}
+          first={index === 0}
+          last={index === jobs.length - 1}
+          onChange={(patch) => update(index, patch)}
+          onMove={(delta) => move(index, delta)}
+          onRemove={() => onSetJobs(child.id, jobs.filter((_, i) => i !== index))}
+        />
+      ))}
+      {jobs.length === 0 && <p className="lh-empty">還沒有常態任務。</p>}
 
       <NewJobForm
-        title={`新增${key === 'weekday' ? '平日' : '假日'}固定打工`}
-        buttonText="加入清單"
-        onSubmit={(job) => onSetJobs(child.id, key, [...jobs, makeJob(job)])}
+        title="新增常態任務"
+        buttonText="加入常態任務"
+        withDays
+        onSubmit={(job) => onSetJobs(child.id, [...jobs, makeJob(job)])}
       />
 
       <NewJobForm
-        title="今天臨時加一份打工"
+        title="今天臨時加一份任務"
         buttonText="加到今天"
         onSubmit={(task) => onAddExtraTask(child.id, task)}
       />
@@ -239,10 +406,11 @@ function JobsTab({ child, onSetJobs, onAddExtraTask, onRemoveTodayTask }) {
           {todayTasks.map((task) => (
             <article key={task.id} className="lh-admin-row">
               <img src={task.icon} alt="" />
-              <div><b>{task.label}　{task.pay} 元</b><span>{task.extra ? '臨時' : '固定'}・{{ todo: '還沒做', pending: '等確認', approved: '已確認' }[task.status]}</span></div>
+              <div><b>{task.label}　{task.pay} 元</b><span>{task.extra ? '臨時' : '常態'}・{{ todo: '還沒做', pending: '等確認', approved: '已確認' }[task.status]}{task.deadline && `・${task.deadline} 前`}</span></div>
               {task.status !== 'approved' && <button onClick={() => onRemoveTodayTask(child.id, task.id)}>從今天移除</button>}
             </article>
           ))}
+          {todayTasks.length === 0 && <p className="lh-empty">今天沒有任務。</p>}
         </div>
       </section>
     </>
@@ -256,7 +424,7 @@ function SavingsTab({ child, onSetSaved, onCompleteGoal, onSetGoal }) {
     <>
       <section className="lh-admin-card">
         <h2>存錢筒：{money(child.saved)}</h2>
-        <p>發薪時填的金額會自動加進來。孩子從存錢筒拿錢出來花，或金額對不上時，可以在這裡改成實際的數字。</p>
+        <p>結算時填的金額會自動加進來，用存錢筒付罰金也會自動扣掉。孩子從存錢筒拿錢出來花，或金額對不上時，可以在這裡改成實際的數字。</p>
         <input type="number" inputMode="numeric" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder="存錢筒實際金額" />
         <button
           className="lh-primary-button"
@@ -294,7 +462,7 @@ function SavingsTab({ child, onSetSaved, onCompleteGoal, onSetGoal }) {
 }
 
 // ── 孩子 ──
-function KidsTab({ childrenList, onPatchChild, onAddChild }) {
+function KidsTab({ childrenList, onPatchChild, onAddChild, onDeleteChild }) {
   const [form, setForm] = useState({ name: '', line: 'girl' })
   return (
     <>
@@ -325,7 +493,15 @@ function KidsTab({ childrenList, onPatchChild, onAddChild }) {
               <input value={item.name} onChange={(e) => onPatchChild(item.id, { name: e.target.value })} aria-label="孩子名稱" />
               <span>{LINE_LABELS[item.line]}</span>
             </div>
-            <button onClick={() => onPatchChild(item.id, { line: item.line === 'girl' ? 'boy' : 'girl' })}>換角色</button>
+            <div className="lh-row-actions">
+              <button onClick={() => onPatchChild(item.id, { line: item.line === 'girl' ? 'boy' : 'girl' })}>換角色</button>
+              <button
+                disabled={childrenList.length <= 1}
+                onClick={() => window.confirm(`確定刪除${item.name}？${item.name}的所有紀錄都會一起刪掉。`) && onDeleteChild(item.id)}
+              >
+                刪除
+              </button>
+            </div>
           </article>
         ))}
       </div>
@@ -341,7 +517,7 @@ function ParentsTab({ parents, onSetParents }) {
     <>
       <section className="lh-admin-card">
         <h2>家長與 PIN</h2>
-        <p>預設 PIN 是 1234，孩子很容易猜到，建議改掉。輸入任一位家長的 PIN 都能進家長區，發薪紀錄會記下是誰發的。</p>
+        <p>預設 PIN 是 1234，孩子很容易猜到，建議改掉。輸入任一位家長的 PIN 都能進家長區，結算紀錄會記下是誰處理的。</p>
         <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="家長名稱，例如：媽媽" />
         <input type="password" inputMode="numeric" maxLength={4} value={form.pin} onChange={(e) => setForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, '') }))} placeholder="4 位數 PIN" />
         <button
@@ -381,8 +557,8 @@ export default function ParentView(props) {
 
   const tabs = [
     ['review', pendingCount ? `待確認 ${pendingCount}` : '待確認'],
-    ['pay', payCount ? `發薪 ${payCount}` : '發薪'],
-    ['jobs', '打工清單'],
+    ['pay', payCount ? `結算 ${payCount}` : '結算'],
+    ['jobs', '常態任務'],
     ['savings', '存錢筒'],
     ['kids', '孩子'],
     ['parents', '家長'],

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { makeChild } from './data/tasks.js'
 import { todayStr, weekStartOf } from './utils/date.js'
 import {
+  approvePatch,
   ensureDay,
   isWeekPaid,
   makeExtraTask,
@@ -62,26 +63,32 @@ export default function App() {
     updateChild(child.id, (item) => {
       const task = item.days[today]?.tasks.find((t) => t.id === taskId)
       if (!task || task.status === 'approved' || taskIsLocked(item, today)) return item
-      return updateTask(item, today, taskId, { status: task.status === 'todo' ? 'pending' : 'todo' })
+      const now = new Date()
+      const tickedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      return task.status === 'todo'
+        ? updateTask(item, today, taskId, { status: 'pending', tickedAt })
+        : updateTask(item, today, taskId, { status: 'todo', tickedAt: '' })
     })
   }
 
-  // 家長：確認或退回
-  function reviewTask(childId, date, taskId, approve) {
+  // 家長：確認（可帶實際完成時間）或退回
+  function reviewTask(childId, date, taskId, approve, actualTime = '') {
     updateChild(childId, (item) => {
       if (taskIsLocked(item, date)) return item
-      return updateTask(item, date, taskId, { status: approve ? 'approved' : 'todo' })
+      const task = item.days[date]?.tasks.find((t) => t.id === taskId)
+      if (!task) return item
+      return updateTask(item, date, taskId, approve ? approvePatch(task, actualTime) : { status: 'todo', tickedAt: '' })
     })
   }
 
-  function approveAll(childId) {
+  function approveAll(childId, times = {}) {
     updateChild(childId, (item) => {
       const days = { ...item.days }
       for (const date of Object.keys(days)) {
         if (taskIsLocked(item, date)) continue
         days[date] = {
           ...days[date],
-          tasks: days[date].tasks.map((task) => (task.status === 'pending' ? { ...task, status: 'approved' } : task)),
+          tasks: days[date].tasks.map((task) => (task.status === 'pending' ? { ...task, ...approvePatch(task, times[task.id]) } : task)),
         }
       }
       return { ...item, days }
@@ -107,21 +114,23 @@ export default function App() {
     })
   }
 
-  function setJobs(childId, key, jobs) {
-    updateChild(childId, (item) => syncDayWithTemplate({ ...item, jobs: { ...item.jobs, [key]: jobs } }))
+  function setJobs(childId, jobs) {
+    updateChild(childId, (item) => syncDayWithTemplate({ ...item, jobs }))
   }
 
-  function payWeek(childId, weekStart, saved) {
+  // 每週六結算：正數發薪（可存一部分），負數收罰金（可從存錢筒扣）
+  function payWeek(childId, weekStart, { saved = 0, usePiggy = false } = {}) {
     updateChild(childId, (item) => {
       if (isWeekPaid(item, weekStart)) return item
       const week = weekSummary(item, weekStart)
       if (week.pendingCount > 0) return item
-      const keep = Math.min(Math.max(0, Math.round(saved) || 0), week.total)
-      return {
-        ...item,
-        saved: item.saved + keep,
-        payslips: [...item.payslips, makePayslip(week, keep, parent?.name || '家長')],
+      const who = parent?.name || '家長'
+      if (week.total >= 0) {
+        const keep = Math.min(Math.max(0, Math.round(saved) || 0), week.total)
+        return { ...item, saved: item.saved + keep, payslips: [...item.payslips, makePayslip(week, { saved: keep }, who)] }
       }
+      const fromPiggy = usePiggy ? Math.min(item.saved, -week.total) : 0
+      return { ...item, saved: item.saved - fromPiggy, payslips: [...item.payslips, makePayslip(week, { fromPiggy }, who)] }
     })
   }
 
@@ -154,6 +163,15 @@ export default function App() {
     const next = ensureDay(makeChild(nextId, name, line))
     setState((current) => ({ ...current, children: [...current.children, next] }))
     setActiveId(next.id)
+  }
+
+  function deleteChild(childId) {
+    setState((current) => {
+      if (current.children.length <= 1) return current
+      const children = current.children.filter((item) => item.id !== childId)
+      if (childId === activeId) setActiveId(children[0].id)
+      return { ...current, children }
+    })
   }
 
   function setParents(nextParents) {
@@ -234,6 +252,7 @@ export default function App() {
           onSetGoal={setGoal}
           onPatchChild={patchChild}
           onAddChild={addChild}
+          onDeleteChild={deleteChild}
           onSetParents={setParents}
         />
       )}
