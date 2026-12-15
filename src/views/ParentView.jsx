@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AVATAR, LINE_LABELS } from '../data/avatar.js'
 import { EVERY_DAY, TASK_ICON_CHOICES, makeJob } from '../data/tasks.js'
 import { WEEKDAY_LABELS, formatFull, formatMonthDay, todayStr, weekStartOf } from '../utils/date.js'
@@ -58,6 +58,43 @@ function DayPicker({ value, onChange }) {
   )
 }
 
+// 數字欄位：打字時允許暫時清空；只有合法數字才會存進去；
+// 清空後直接離開，會恢復成開始修改前的數字
+function NumberInput({ value, onCommit, min = 0, ...rest }) {
+  const [text, setText] = useState(String(value ?? ''))
+  const [focused, setFocused] = useState(false)
+  const [original, setOriginal] = useState(String(value ?? ''))
+  useEffect(() => {
+    if (!focused) setText(String(value ?? ''))
+  }, [value, focused])
+  return (
+    <input
+      {...rest}
+      type="number"
+      inputMode="numeric"
+      min={min}
+      value={text}
+      onFocus={() => {
+        setFocused(true)
+        setOriginal(String(value ?? ''))
+      }}
+      onChange={(e) => {
+        const next = e.target.value
+        setText(next)
+        if (next !== '' && Number.isFinite(Number(next)) && Number(next) >= min) onCommit(next)
+      }}
+      onBlur={() => {
+        setFocused(false)
+        const valid = text !== '' && Number.isFinite(Number(text)) && Number(text) >= min
+        if (!valid) {
+          setText(original)
+          if (original !== '') onCommit(original)
+        }
+      }}
+    />
+  )
+}
+
 // 期限與遲到扣款設定
 function RuleFields({ value, onChange }) {
   return (
@@ -70,11 +107,11 @@ function RuleFields({ value, onChange }) {
         <>
           <label>
             <span>每遲幾分鐘</span>
-            <input type="number" inputMode="numeric" min="1" value={value.lateStep} onChange={(e) => onChange({ lateStep: e.target.value })} />
+            <NumberInput min={1} value={value.lateStep} onCommit={(v) => onChange({ lateStep: v })} aria-label="每遲幾分鐘" />
           </label>
           <label>
             <span>扣幾元</span>
-            <input type="number" inputMode="numeric" min="0" value={value.lateFine} onChange={(e) => onChange({ lateFine: e.target.value })} />
+            <NumberInput min={0} value={value.lateFine} onCommit={(v) => onChange({ lateFine: v })} aria-label="扣幾元" />
           </label>
           {value.deadline && (
             <button className="lh-link-button" onClick={() => onChange({ deadline: '' })}>拿掉期限</button>
@@ -337,7 +374,7 @@ function JobCard({ job, first, last, onChange, onMove, onRemove }) {
           <input value={job.label} onChange={(e) => onChange({ label: e.target.value })} aria-label="任務名稱" />
           <input value={job.hint} onChange={(e) => onChange({ hint: e.target.value })} placeholder="給孩子看的短提醒" aria-label="提醒" />
           <label className="lh-pay-input">
-            <input type="number" inputMode="numeric" min="0" value={job.pay} onChange={(e) => onChange({ pay: toPay(e.target.value) })} aria-label="價錢" />
+            <NumberInput min={0} value={job.pay} onCommit={(v) => onChange({ pay: toPay(v) })} aria-label="價錢" />
             <span>元</span>
           </label>
           <DayPicker value={job.days} onChange={(days) => onChange({ days })} />
