@@ -162,9 +162,6 @@
 .lh-field { display: flex; flex-direction: column; gap: 6px; font-weight: 900; }
 .lh-pay-card { display: flex; flex-direction: column; gap: 10px; }
 
-@media (max-width: 860px) {
-  .lh-parent-tabs { grid-template-columns: repeat(6, minmax(76px, 1fr)); }
-}
 
 @media (max-width: 480px) {
   .lh-task { grid-template-columns: 50px minmax(0, 1fr) auto 52px; }
@@ -295,4 +292,36 @@
   .lh-task.has-punch .lh-punch,
   .lh-task.has-punch .lh-check { grid-area: punch; width: 100%; min-height: 54px; height: auto; border-radius: 18px; font-size: 18px; }
   .lh-task.has-punch .lh-task-text small { white-space: normal; }
+}
+
+/* RWD：分頁按鈕依寬度自動換行；整個 App 不會比螢幕寬 */
+.lh-parent-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow: visible;
+}
+.lh-parent-tabs button { flex: 1 1 96px; }
+@media (max-width: 860px) {
+  .lh-parent-tabs { display: flex; overflow: visible; }
+}
+html, body { max-width: 100%; overflow-x: hidden; }
+.lh-app { max-width: 100%; }
+.lh-daily-grid > *, .lh-parent-layout > * { min-width: 0; }
+.lh-admin-card input, .lh-admin-card table { max-width: 100%; }
+.lh-icon-picker { flex-wrap: wrap; overflow: visible; }
+
+/* 手機：列表的按鈕移到下一行，名稱不會被擠成直排 */
+@media (max-width: 600px) {
+  .lh-job-head,
+  .lh-admin-row {
+    grid-template-columns: 46px minmax(0, 1fr);
+  }
+  .lh-job-head > .lh-row-actions,
+  .lh-admin-row > .lh-row-actions,
+  .lh-admin-row > button,
+  .lh-admin-row > .lh-price {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
 }
