@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { AVATAR } from '../data/avatar.js'
 import { formatFull, todayStr, weekStartOf } from '../utils/date.js'
-import { dayTotals, earnedOf, isWeekPaid, lateResult, weekSummary } from '../utils/ledger.js'
+import { adjustText, canPickMenu, dayTotals, earnedOf, isWeekPaid, lateResult, menuQuota, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
 
 const STATUS_TEXT = {
@@ -16,7 +17,10 @@ function punchLabel(task) {
 
 function taskNote(task) {
   if (task.status === 'approved') {
-    return task.lateMinutes > 0 ? `遲到 ${task.lateMinutes} 分鐘，扣 ${task.fine} 元` : task.hint || ''
+    const parts = []
+    if (adjustText(task)) parts.push(adjustText(task))
+    if (task.lateMinutes > 0) parts.push(`遲到 ${task.lateMinutes} 分鐘，扣 ${task.fine} 元`)
+    return parts.join('・') || task.hint || ''
   }
   if (task.deadline && task.status === 'pending' && task.tickedAt) {
     const r = lateResult(task, task.tickedAt)
@@ -25,6 +29,7 @@ function taskNote(task) {
       : `${task.tickedAt} 打卡・準時！`
   }
   if (task.deadline && task.status === 'todo') return task.label.includes('出門') ? '出門時按這裡打卡' : '做完按這裡打卡'
+  if (task.menuId && task.status === 'todo') return '自己選的，做完點圈圈'
   return task.hint || '做完點一下右邊的圈圈。'
 }
 
@@ -35,7 +40,8 @@ function todayMessage(totals) {
   return `已經做了 ${totals.doneCount} 件，還剩 ${totals.total - totals.doneCount} 件。`
 }
 
-export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGoal }) {
+export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMenu, onSwitchChild, onOpenGoal }) {
+  const [menuOpen, setMenuOpen] = useState(false)
   const today = todayStr()
   const day = child.days[today] || { tasks: [] }
   const totals = dayTotals(day)
@@ -43,6 +49,8 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
   const locked = isWeekPaid(child, weekStartOf(today))
   const avatar = AVATAR[child.line] || AVATAR.girl
   const percent = totals.total ? Math.round((totals.doneCount / totals.total) * 100) : 0
+  const quota = menuQuota(day)
+  const menu = child.menu || []
   const goalPercent = child.goal ? Math.min(100, Math.round((child.saved / child.goal.amount) * 100)) : 0
 
   return (
@@ -71,6 +79,12 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
             <span>今天賺到</span>
             <b>{money(totals.approved)}</b>
           </div>
+          {totals.bonus !== 0 && (
+            <div className="lh-wallet-row is-bonus">
+              <span>爸媽獎勵</span>
+              <b>{money(totals.bonus)}</b>
+            </div>
+          )}
           {totals.pending > 0 && (
             <div className="lh-wallet-row is-pending">
               <span>等爸媽確認</span>
@@ -114,13 +128,17 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
               <span className="lh-task-text">
                 <strong>
                   {task.label}
-                  {task.extra && <em className="lh-extra-tag">加班</em>}
+                  {task.menuId ? <em className="lh-extra-tag is-menu">自選</em> : task.extra && <em className="lh-extra-tag">加班</em>}
                   {task.deadline && <em className="lh-deadline-tag">{task.deadline} 前</em>}
                 </strong>
                 {task.deadline && <span className="lh-deadline-line">⏰ {task.deadline} 前</span>}
                 <small>{taskNote(task)}</small>
               </span>
-              <span className={task.status === 'approved' && earnedOf(task) < task.pay ? 'lh-price is-cut' : 'lh-price'}>
+              <span className={[
+                'lh-price',
+                task.status === 'approved' && earnedOf(task) < task.pay ? 'is-cut' : '',
+                task.status === 'approved' && task.originalPay < task.pay ? 'is-up' : '',
+              ].filter(Boolean).join(' ')}>
                 {task.status === 'approved' ? earnedOf(task) : task.pay} 元
               </span>
               {task.deadline && task.status === 'todo' ? (
@@ -144,6 +162,53 @@ export default function TodayView({ child, onToggleTask, onSwitchChild, onOpenGo
           ))}
           {day.tasks.length === 0 && <p className="lh-empty">今天沒有打工。</p>}
         </div>
+
+        {menu.length > 0 && !locked && (
+          <section className="lh-menu-box">
+            <div className="lh-menu-head">
+              <button className="lh-secondary-button" onClick={() => setMenuOpen((v) => !v)}>
+                {menuOpen ? '收起菜單' : '＋ 我想多做'}
+              </button>
+              <span>今天自選還能賺 <b>{quota.left}</b> 元（最多 {quota.cap} 元）</span>
+            </div>
+            {menuOpen && (
+              <div className="lh-menu-list">
+                {menu.map((item) => {
+                  const picked = day.tasks.find((task) => task.menuId === item.id)
+                  const ok = canPickMenu(day, item)
+                  return (
+                    <div key={item.id} className={picked ? 'lh-menu-item is-picked' : 'lh-menu-item'}>
+                      <img src={item.icon} alt="" />
+                      <span>{item.label}</span>
+                      <b>{item.pay} 元</b>
+                      {picked ? (
+                        picked.status === 'todo'
+                          ? <button onClick={() => onUnpickMenu(picked.id)}>不做了</button>
+                          : <em>已選</em>
+                      ) : (
+                        <button className="is-add" disabled={!ok} onClick={() => onPickMenu(item.id)}>
+                          {ok ? '我要做' : '超過額度'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {totals.bonuses.length > 0 && (
+          <section className="lh-bonus-box">
+            <div className="lh-eyebrow">爸媽獎勵</div>
+            {totals.bonuses.map((b) => (
+              <div key={b.id} className="lh-bonus-item">
+                <span>🎁 {b.reason || '爸媽獎勵'}</span>
+                <b>+{b.amount} 元</b>
+              </div>
+            ))}
+          </section>
+        )}
       </main>
     </div>
   )

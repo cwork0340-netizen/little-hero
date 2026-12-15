@@ -59,13 +59,32 @@ export function defaultJobs() {
   ]
 }
 
+// 自選任務菜單：不會自動出現，孩子自己挑當天要做哪幾項
+//   一天靠自選最多賺 MENU_DAILY_CAP 元（算孩子點的時候的原價，爸媽事後加碼不算在內）
+export const MENU_DAILY_CAP = 20
+
+export function makeMenuItem({ icon, label, pay }) {
+  return { id: newId(), icon: icon || TASK_ICON_CHOICES[0], label, pay }
+}
+
+export function defaultMenu() {
+  return [
+    makeMenuItem({ icon: ICON('shoes'), label: '跳繩 100 下', pay: 5 }),
+    makeMenuItem({ icon: ICON('shoes'), label: '騎腳踏車', pay: 8 }),
+    makeMenuItem({ icon: ICON('dishes'), label: '洗碗', pay: 5 }),
+    makeMenuItem({ icon: ICON('folded_clothes'), label: '摺衣服', pay: 3 }),
+    makeMenuItem({ icon: ICON('water_flowers'), label: '澆花', pay: 2 }),
+  ]
+}
+
 export function makeChild(id, name, line = 'girl') {
   return {
     id,
     name,
     line,
     jobs: defaultJobs(),
-    days: {},       // 'YYYY-MM-DD' -> { tasks: [...] }
+    menu: defaultMenu(),
+    days: {},       // 'YYYY-MM-DD' -> { tasks: [...], bonuses: [...] }
     payslips: [],   // 每週結算紀錄
     saved: 0,       // 存錢筒裡的錢（家長結算時填）
     goal: null,     // { label, amount }

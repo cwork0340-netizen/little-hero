@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { WEEKDAY_LABELS, formatFull, monthWeeks, parseDate, todayStr } from '../utils/date.js'
-import { dayTotals, earnedOf, weekSummary } from '../utils/ledger.js'
+import { adjustText, dayTotals, earnedOf, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
 
 const STATUS_LABEL = { todo: '沒做', pending: '等確認', approved: '已確認' }
@@ -18,7 +18,7 @@ export default function CalendarView({ child }) {
 
   const weeks = monthWeeks(cursor.year, cursor.month)
   const inMonth = (date) => parseDate(date).getMonth() === cursor.month
-  const amounts = weeks.flat().filter(inMonth).map((date) => dayTotals(child.days[date]).approved)
+  const amounts = weeks.flat().filter(inMonth).map((date) => dayTotals(child.days[date]).all)
   const max = Math.max(0, ...amounts)
   const monthTotal = amounts.reduce((sum, n) => sum + n, 0)
 
@@ -55,8 +55,8 @@ export default function CalendarView({ child }) {
               const totals = dayTotals(child.days[date])
               const classes = [
                 'lh-cal-cell',
-                `lv-${level(totals.approved, max)}`,
-                totals.approved < 0 ? 'is-negative' : '',
+                `lv-${level(totals.all, max)}`,
+                totals.all < 0 ? 'is-negative' : '',
                 inMonth(date) ? '' : 'is-out',
                 date === today ? 'is-today' : '',
                 date === selected ? 'is-selected' : '',
@@ -64,7 +64,8 @@ export default function CalendarView({ child }) {
               return (
                 <button key={date} className={classes} onClick={() => setSelected(date)}>
                   <span className="lh-cal-date">{parseDate(date).getDate()}</span>
-                  {totals.approved !== 0 && <b>{totals.approved}</b>}
+                  {totals.all !== 0 && <b>{totals.all}</b>}
+                  {totals.bonus > 0 && <i className="lh-cal-gift" aria-label="有爸媽獎勵">🎁</i>}
                   {totals.pending > 0 && <small>+{totals.pending} 待</small>}
                 </button>
               )
@@ -79,7 +80,7 @@ export default function CalendarView({ child }) {
 
       <section className="lh-admin-card lh-day-detail">
         <h2>{formatFull(selected)}</h2>
-        {selectedDay?.tasks.length ? (
+        {selectedDay?.tasks.length || selectedTotals.bonuses.length ? (
           <>
             <div className="lh-admin-list">
               {selectedDay.tasks.map((task) => (
@@ -90,6 +91,8 @@ export default function CalendarView({ child }) {
                     <span>
                       {STATUS_LABEL[task.status]}
                       {task.status === 'approved' && task.actualTime && `・${task.actualTime} 完成`}
+                      {task.menuId && '・自選'}
+                      {task.status === 'approved' && adjustText(task) && `・${adjustText(task)}`}
                       {task.status === 'approved' && task.lateMinutes > 0 && `・遲到 ${task.lateMinutes} 分鐘，${task.pay} 元扣 ${task.fine} 元`}
                     </span>
                   </div>
@@ -98,9 +101,16 @@ export default function CalendarView({ child }) {
                   </span>
                 </article>
               ))}
+              {selectedTotals.bonuses.map((b) => (
+                <article key={b.id} className="lh-admin-row is-approved is-bonus">
+                  <div className="lh-parent-avatar">🎁</div>
+                  <div><b>爸媽獎勵</b><span>{b.reason || '—'}</span></div>
+                  <span className="lh-price">{b.amount} 元</span>
+                </article>
+              ))}
             </div>
             <p className="lh-day-sum">
-              {selectedTotals.approved < 0 ? `這天被罰 ${money(-selectedTotals.approved)}` : `這天賺了 ${money(selectedTotals.approved)}`}
+              {selectedTotals.all < 0 ? `這天被罰 ${money(-selectedTotals.all)}` : `這天賺了 ${money(selectedTotals.all)}`}
               {selectedTotals.pending > 0 && `，還有 ${money(selectedTotals.pending)} 等確認`}
             </p>
           </>

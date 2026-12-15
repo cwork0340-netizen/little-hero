@@ -9,7 +9,7 @@
 //   遲到分鐘 = 實際時間 − 期限
 //   扣款     = 無條件進位(遲到分鐘 ÷ 每幾分鐘) × 每次扣幾元
 //   實拿     = 價錢 − 扣款（可以是負數，負數就是罰金）
-import { newId } from '../data/tasks.js'
+import { MENU_DAILY_CAP, newId } from '../data/tasks.js'
 import { addDays, dayOfWeek, timeToMinutes, todayStr, weekDates, weekStartOf } from './date.js'
 
 function taskFromJob(job) {
@@ -30,6 +30,30 @@ function taskFromJob(job) {
 
 export function makeExtraTask({ icon, label, hint = '', pay, deadline = '', lateStep = 5, lateFine = 0 }) {
   return { id: newId(), jobId: null, icon, label, hint, pay, deadline, lateStep, lateFine, status: 'todo', extra: true }
+}
+
+// 孩子從自選菜單挑的任務；menuPay 記下點的時候的原價，用來算每天 20 元上限
+export function makeMenuTask(item) {
+  return {
+    id: newId(), jobId: null, menuId: item.id, icon: item.icon, label: item.label, hint: '',
+    pay: item.pay, menuPay: item.pay, deadline: '', lateStep: 5, lateFine: 0, status: 'todo', extra: true,
+  }
+}
+
+// 今天自選已經用掉多少額度、還剩多少
+export function menuQuota(day) {
+  const used = (day?.tasks || []).filter((task) => task.menuId).reduce((sum, task) => sum + (task.menuPay ?? task.pay), 0)
+  return { used, left: Math.max(0, MENU_DAILY_CAP - used), cap: MENU_DAILY_CAP }
+}
+
+// 這項菜單今天能不能點：沒點過、而且不會超過上限
+export function canPickMenu(day, item) {
+  if ((day?.tasks || []).some((task) => task.menuId === item.id)) return false
+  return item.pay <= menuQuota(day).left
+}
+
+export function makeBonus({ amount, reason }, by) {
+  return { id: newId(), amount, reason: reason || '', by: by || '', at: new Date().toISOString() }
 }
 
 export function jobsForDate(child, date) {
@@ -86,9 +110,25 @@ export function lateResult(task, actualTime) {
 }
 
 // 確認任務：寫入實際時間與實拿金額
-export function approvePatch(task, actualTime = '') {
-  const result = lateResult(task, actualTime)
-  return { status: 'approved', actualTime: actualTime || '', ...result }
+//   pay  家長確認時改的價錢（不填就用原價）；遲到扣款會用新價錢去扣
+//   note 改價錢的原因
+export function approvePatch(task, actualTime = '', { pay, note } = {}) {
+  const changed = Number.isFinite(pay) && pay !== task.pay
+  const priced = changed ? { ...task, pay } : task
+  const patch = { status: 'approved', actualTime: actualTime || '', ...lateResult(priced, actualTime) }
+  if (changed) {
+    patch.pay = pay
+    patch.originalPay = task.pay
+    patch.adjustNote = (note || '').trim()
+  }
+  return patch
+}
+
+// 家長改過價錢的說明，例如「爸媽加碼：原本 5 元・今天跑了兩圈」
+export function adjustText(task) {
+  if (!Number.isFinite(task.originalPay) || task.originalPay === task.pay) return ''
+  const head = task.pay > task.originalPay ? '爸媽加碼' : '爸媽調整'
+  return `${head}：原本 ${task.originalPay} 元${task.adjustNote ? `・${task.adjustNote}` : ''}`
 }
 
 export function earnedOf(task) {
@@ -111,7 +151,10 @@ export function dayTotals(day) {
       doneCount += 1
     }
   }
-  return { approved, pending, pendingCount, doneCount, total: tasks.length }
+  const bonuses = day?.bonuses || []
+  const bonus = bonuses.reduce((sum, b) => sum + b.amount, 0)
+  // approved 只算任務；all 是任務加爸媽獎勵
+  return { approved, pending, pendingCount, doneCount, total: tasks.length, bonus, bonuses, all: approved + bonus }
 }
 
 export function findPayslip(child, weekStart) {
@@ -130,7 +173,13 @@ export function weekSummary(child, weekStart) {
   let fines = 0
   let pending = 0
   let pendingCount = 0
+  let bonus = 0
+  const bonuses = []
   for (const date of dates) {
+    for (const b of child.days[date]?.bonuses || []) {
+      bonus += b.amount
+      bonuses.push({ ...b, date })
+    }
     for (const task of child.days[date]?.tasks || []) {
       if (task.status === 'pending') {
         pending += task.pay
@@ -156,7 +205,10 @@ export function weekSummary(child, weekStart) {
     weekStart,
     weekEnd: addDays(weekStart, 6),
     dates,
-    total,
+    total: total + bonus,
+    taskTotal: total,
+    bonus,
+    bonuses,
     base,
     fines,
     pending,
@@ -199,6 +251,8 @@ export function makePayslip(week, { saved = 0, fromPiggy = 0 }, paidBy) {
     total: week.total,
     base: week.base,
     fines: week.fines,
+    bonus: week.bonus,
+    bonuses: week.bonuses,
     items: week.items,
     saved,
     fromPiggy,

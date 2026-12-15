@@ -5,7 +5,10 @@ import { makeChild } from './data/tasks.js'
 import { todayStr, weekStartOf } from './utils/date.js'
 import {
   approvePatch,
+  canPickMenu,
   ensureDay,
+  makeBonus,
+  makeMenuTask,
   isWeekPaid,
   makeExtraTask,
   makePayslip,
@@ -81,24 +84,72 @@ export default function App() {
     })
   }
 
-  // 家長：確認（可帶實際完成時間）或退回
-  function reviewTask(childId, date, taskId, approve, actualTime = '') {
+  // 孩子：從自選菜單挑一項加到今天
+  function pickMenu(menuId) {
+    const today = todayStr()
+    updateChild(child.id, (item) => {
+      if (taskIsLocked(item, today)) return item
+      const withDay = ensureDay(item, today)
+      const day = withDay.days[today]
+      const menuItem = (withDay.menu || []).find((m) => m.id === menuId)
+      if (!menuItem || !canPickMenu(day, menuItem)) return item
+      return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, makeMenuTask(menuItem)] } } }
+    })
+  }
+
+  // 孩子：還沒打勾的自選任務可以自己拿掉
+  function unpickMenu(taskId) {
+    const today = todayStr()
+    updateChild(child.id, (item) => {
+      const day = item.days[today]
+      if (!day || taskIsLocked(item, today)) return item
+      const tasks = day.tasks.filter((task) => !(task.id === taskId && task.menuId && task.status === 'todo'))
+      return { ...item, days: { ...item.days, [today]: { ...day, tasks } } }
+    })
+  }
+
+  // 家長：確認（可帶實際完成時間、改價錢）或退回
+  function reviewTask(childId, date, taskId, approve, actualTime = '', adjust = {}) {
     updateChild(childId, (item) => {
       if (taskIsLocked(item, date)) return item
       const task = item.days[date]?.tasks.find((t) => t.id === taskId)
       if (!task) return item
-      return updateTask(item, date, taskId, approve ? approvePatch(task, actualTime) : { status: 'todo', tickedAt: '' })
+      return updateTask(item, date, taskId, approve ? approvePatch(task, actualTime, adjust) : { status: 'todo', tickedAt: '' })
     })
   }
 
-  function approveAll(childId, times = {}) {
+  // 家長：發獎勵（記在今天，不用再確認）
+  function addBonus(childId, { amount, reason }) {
+    const today = todayStr()
+    updateChild(childId, (item) => {
+      if (taskIsLocked(item, today)) return item
+      const withDay = ensureDay(item, today)
+      const day = withDay.days[today]
+      const bonus = makeBonus({ amount, reason }, parent?.name)
+      return { ...withDay, days: { ...withDay.days, [today]: { ...day, bonuses: [...(day.bonuses || []), bonus] } } }
+    })
+  }
+
+  function removeBonus(childId, date, bonusId) {
+    updateChild(childId, (item) => {
+      const day = item.days[date]
+      if (!day || taskIsLocked(item, date)) return item
+      return { ...item, days: { ...item.days, [date]: { ...day, bonuses: (day.bonuses || []).filter((b) => b.id !== bonusId) } } }
+    })
+  }
+
+  function setMenu(childId, menu) {
+    updateChild(childId, (item) => ({ ...item, menu }))
+  }
+
+  function approveAll(childId, times = {}, adjusts = {}) {
     updateChild(childId, (item) => {
       const days = { ...item.days }
       for (const date of Object.keys(days)) {
         if (taskIsLocked(item, date)) continue
         days[date] = {
           ...days[date],
-          tasks: days[date].tasks.map((task) => (task.status === 'pending' ? { ...task, ...approvePatch(task, times[task.id]) } : task)),
+          tasks: days[date].tasks.map((task) => (task.status === 'pending' ? { ...task, ...approvePatch(task, times[task.id], adjusts[task.id]) } : task)),
         }
       }
       return { ...item, days }
@@ -210,6 +261,8 @@ export default function App() {
         <TodayView
           child={child}
           onToggleTask={toggleTask}
+          onPickMenu={pickMenu}
+          onUnpickMenu={unpickMenu}
           onSwitchChild={() => setScreen('children')}
           onOpenGoal={() => setScreen('goal')}
         />
@@ -264,6 +317,9 @@ export default function App() {
           onAddExtraTask={addExtraTask}
           onRemoveTodayTask={removeTodayTask}
           onSetJobs={setJobs}
+          onSetMenu={setMenu}
+          onAddBonus={addBonus}
+          onRemoveBonus={removeBonus}
           onPayWeek={payWeek}
           onCompleteGoal={completeGoal}
           onSetSaved={setSaved}

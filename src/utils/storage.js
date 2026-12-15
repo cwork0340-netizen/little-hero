@@ -45,6 +45,15 @@ function normalizeJob(job) {
   }
 }
 
+function normalizeMenuItem(item) {
+  return {
+    id: num(item?.id, Date.now()),
+    icon: typeof item?.icon === 'string' && item.icon ? item.icon : TASK_ICON_CHOICES[0],
+    label: isText(item?.label) ? item.label : '任務',
+    pay: Math.max(0, num(item?.pay)),
+  }
+}
+
 // 第 7 版是「平日／假日兩套清單」，合併成一份，用星期幾區分
 function mergeV7Jobs(jobs) {
   const merged = []
@@ -67,6 +76,8 @@ function normalizeChild(child, index, version) {
   return {
     ...base,
     jobs: Array.isArray(rawJobs) && rawJobs.length ? rawJobs.map(normalizeJob) : base.jobs,
+    // 舊資料沒有自選菜單，就給預設的範例；家長刪光了（空陣列）就維持空的
+    menu: Array.isArray(child?.menu) ? child.menu.map(normalizeMenuItem) : base.menu,
     // 第 7 版的週是「週一到週日」，跟現在的「週日到週六」對不起來，試玩紀錄直接清掉
     days: !fromV7 && child?.days && typeof child.days === 'object' ? child.days : {},
     payslips: !fromV7 && Array.isArray(child?.payslips) ? child.payslips : [],

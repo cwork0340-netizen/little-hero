@@ -341,3 +341,77 @@ html, body { max-width: 100%; overflow-x: hidden; }
   color: #6b4a00;
 }
 .lh-code-input { font-size: 24px; letter-spacing: 3px; text-align: center; text-transform: uppercase; }
+
+/* ── 自選菜單、加碼、爸媽獎勵 ── */
+.lh-extra-tag.is-menu { background: var(--lavender); color: var(--purple); }
+.lh-price.is-up { background: var(--honey-soft); color: #8a5a00; }
+.lh-wallet-row.is-bonus b { font-size: 20px; color: var(--purple); }
+
+.lh-menu-box { margin-top: 16px; padding: 14px; border-radius: 20px; border: 2px dashed var(--line); background: var(--paper); }
+.lh-menu-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.lh-menu-head .lh-secondary-button { width: auto; min-width: 140px; margin: 0; }
+.lh-menu-head span { color: var(--muted); font-weight: 800; }
+.lh-menu-head b { color: var(--purple); font-size: 20px; }
+.lh-menu-list { display: grid; gap: 8px; margin-top: 12px; }
+.lh-menu-item {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--cream);
+}
+.lh-menu-item img { width: 40px; height: 40px; object-fit: contain; }
+.lh-menu-item span { font-weight: 900; min-width: 0; }
+.lh-menu-item b { color: var(--green-dark); white-space: nowrap; }
+.lh-menu-item button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--paper);
+  font-weight: 900;
+  color: var(--muted);
+  cursor: pointer;
+}
+.lh-menu-item button.is-add { border-color: var(--purple); background: var(--purple); color: #fff; }
+.lh-menu-item button:disabled { border-color: var(--line); background: var(--line); color: var(--muted); cursor: default; }
+.lh-menu-item em { font-style: normal; font-weight: 900; color: var(--muted); padding: 0 8px; }
+.lh-menu-item.is-picked { background: var(--lavender); }
+
+.lh-bonus-box { margin-top: 16px; padding: 14px; border-radius: 20px; background: var(--honey-soft); display: grid; gap: 6px; }
+.lh-bonus-item { display: flex; justify-content: space-between; gap: 10px; font-weight: 900; }
+.lh-bonus-item b { color: #8a5a00; white-space: nowrap; }
+
+.lh-review-price { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; }
+.lh-review-price .lh-pay-input { max-width: 200px; }
+.lh-review-price .lh-pay-input input { width: 80px; }
+.lh-review-price em { font-style: normal; font-weight: 900; color: var(--muted); }
+.lh-review-price em.is-up { color: #8a5a00; }
+.lh-review-note { margin-top: 6px; width: 100%; }
+
+.lh-cal-cell { position: relative; }
+.lh-cal-gift { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 12px; }
+.lh-slip tr.is-bonus td { color: var(--purple); }
+
+@media (max-width: 600px) {
+  .lh-menu-item { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .lh-menu-item img { width: 36px; height: 36px; }
+  .lh-menu-item button, .lh-menu-item em { grid-column: 1 / -1; width: 100%; }
+}
+
+/* 確認列裡的輸入框跟其他表單一致 */
+.lh-review-row input {
+  min-height: 44px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 0 12px;
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+  font-weight: 800;
+  outline: none;
+}
+.lh-review-row input:focus { border-color: var(--purple); }
+.lh-review-price .lh-pay-input span { color: var(--muted); font-weight: 800; white-space: nowrap; }

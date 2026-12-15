@@ -82,9 +82,13 @@ export function mergeProgress(cloud, local) {
         return mine && (RANK[mine.status] || 0) > (RANK[task.status] || 0) ? mine : task
       })
       for (const mine of localDay.tasks) {
-        if (!tasks.some((t) => t.id === mine.id) && mine.status !== 'todo') tasks.push(mine)
+        if (!tasks.some((t) => t.id === mine.id) && (mine.status !== 'todo' || mine.menuId)) tasks.push(mine)
       }
-      days[date] = { ...cloudDay, tasks }
+      const bonuses = [...(cloudDay.bonuses || [])]
+      for (const mine of localDay.bonuses || []) {
+        if (!bonuses.some((b) => b.id === mine.id)) bonuses.push(mine)
+      }
+      days[date] = { ...cloudDay, tasks, bonuses }
     }
     return { ...cloudChild, days }
   })
