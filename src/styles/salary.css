@@ -484,3 +484,29 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .lh-cal-gift { font-size: 12px; }
 }
 .lh-inline-fields input { min-height: 44px; }
+
+/* 小圖示（取代表情符號） */
+.lh-mini-icon { width: 22px; height: 22px; object-fit: contain; vertical-align: -5px; margin-right: 4px; flex: none; }
+.lh-mini-icon.is-big { width: 30px; height: 30px; vertical-align: -8px; margin-right: 6px; }
+.lh-wallet-row span { display: inline-flex; align-items: center; }
+.lh-wallet-row .lh-mini-icon { width: 26px; height: 26px; }
+.lh-price .lh-mini-icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 2px; }
+.lh-deadline-tag .lh-mini-icon { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
+.lh-deadline-line .lh-mini-icon { width: 18px; height: 18px; vertical-align: -4px; }
+.lh-goal-mini .lh-mini-icon { width: 26px; height: 26px; vertical-align: -7px; }
+.lh-piggy { align-items: center; }
+.lh-piggy-img { width: 120px; height: 120px; object-fit: contain; }
+img.lh-cal-gift { width: 16px; height: 16px; object-fit: contain; }
+@media (max-width: 480px) { img.lh-cal-gift { width: 13px; height: 13px; } }
+/* 全站 img 預設是整行顯示，小圖示要跟文字排在同一行 */
+img.lh-mini-icon { display: inline-block; }
+.lh-price { display: inline-flex; align-items: center; justify-content: center; }
+.lh-bonus-item span { display: inline-flex; align-items: center; min-width: 0; }
+.lh-deadline-tag, .lh-deadline-line { display: inline-flex; align-items: center; }
+.lh-task-text strong .lh-deadline-tag { display: inline-flex; }
+@media (max-width: 600px) {
+  .lh-task-text strong .lh-deadline-tag { display: none; }
+  .lh-deadline-line { display: inline-flex; }
+}
+@media (min-width: 601px) { .lh-deadline-line { display: none; } }
+@media (max-width: 480px) { img.lh-cal-gift { top: auto; bottom: 2px; right: 2px; } }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { UI_ICON } from '../data/tasks.js'
 import { WEEKDAY_LABELS, formatFull, monthWeeks, parseDate, todayStr } from '../utils/date.js'
 import { adjustText, dayTotals, earnedOf, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
@@ -65,7 +66,7 @@ export default function CalendarView({ child }) {
                 <button key={date} className={classes} onClick={() => setSelected(date)}>
                   <span className="lh-cal-date">{parseDate(date).getDate()}</span>
                   {totals.all !== 0 && <b>{totals.all}</b>}
-                  {totals.bonus > 0 && <i className="lh-cal-gift" aria-label="有爸媽獎勵">🎁</i>}
+                  {totals.bonus > 0 && <img className="lh-cal-gift" src={UI_ICON.gift} alt="有爸媽獎勵" />}
                   {totals.pending > 0 && <small>+{totals.pending} 待</small>}
                   {totals.pending > 0 && <i className="lh-cal-dot" aria-label="有等確認的任務" />}
                 </button>
@@ -106,7 +107,7 @@ export default function CalendarView({ child }) {
               ))}
               {selectedTotals.bonuses.map((b) => (
                 <article key={b.id} className="lh-admin-row is-approved is-bonus">
-                  <div className="lh-parent-avatar">🎁</div>
+                  <img src={UI_ICON.gift} alt="" />
                   <div><b>爸媽獎勵</b><span>{b.reason || '—'}</span></div>
                   <span className="lh-price">{b.amount} 元</span>
                 </article>

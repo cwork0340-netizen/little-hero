@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AVATAR, LINE_LABELS } from '../data/avatar.js'
-import { EVERY_DAY, MENU_DAILY_CAP, TASK_ICON_CHOICES, makeJob, makeMenuItem } from '../data/tasks.js'
+import { EVERY_DAY, MENU_DAILY_CAP, TASK_ICON_CHOICES, UI_ICON, makeJob, makeMenuItem } from '../data/tasks.js'
 import { WEEKDAY_LABELS, formatFull, formatMonthDay, todayStr, weekStartOf } from '../utils/date.js'
 import { isWeekPaid, lateResult, payableWeeks, pendingTasks, weekSummary } from '../utils/ledger.js'
 import ChildSwitcher from './ChildSwitcher.jsx'
@@ -700,7 +700,7 @@ function BonusTab({ child, onAddBonus, onRemoveBonus }) {
         <div className="lh-admin-list">
           {unsettled.map((b) => (
             <article key={b.id} className="lh-admin-row">
-              <div className="lh-parent-avatar">🎁</div>
+              <img src={UI_ICON.gift} alt="" />
               <div><b>{b.amount} 元　{b.reason || '爸媽獎勵'}</b><span>{formatFull(b.date)}{b.by && `・${b.by}`}</span></div>
               <button onClick={() => window.confirm(`確定刪掉這筆 ${b.amount} 元獎勵${b.reason ? `（${b.reason}）` : ''}？`) && onRemoveBonus(child.id, b.date, b.id)}>刪除</button>
             </article>

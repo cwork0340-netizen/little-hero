@@ -16,7 +16,26 @@ export const TASK_ICON_CHOICES = [
   ICON('pet_bowl'),
   ICON('shoes'),
   ICON('recorder'),
+  ICON('jump_rope'),
+  ICON('bicycle'),
+  ICON('ball'),
+  ICON('swimming'),
+  ICON('trash'),
+  ICON('broom'),
+  ICON('make_bed'),
+  ICON('cooking'),
 ]
+
+// 畫面上的小圖示（取代表情符號，平板和手機看起來一樣）
+const UI = (name) => `${V4}/ui/${name}.webp`
+export const UI_ICON = {
+  gift: UI('gift'),
+  clock: UI('alarm_clock'),
+  piggy: UI('piggy_bank'),
+  coins: UI('coins'),
+  fine: UI('fine'),
+  raise: UI('raise'),
+}
 
 let seq = 0
 export function newId() {
@@ -69,8 +88,8 @@ export function makeMenuItem({ icon, label, pay }) {
 
 export function defaultMenu() {
   return [
-    makeMenuItem({ icon: ICON('shoes'), label: '跳繩 100 下', pay: 5 }),
-    makeMenuItem({ icon: ICON('shoes'), label: '騎腳踏車', pay: 8 }),
+    makeMenuItem({ icon: ICON('jump_rope'), label: '跳繩 100 下', pay: 5 }),
+    makeMenuItem({ icon: ICON('bicycle'), label: '騎腳踏車', pay: 8 }),
     makeMenuItem({ icon: ICON('dishes'), label: '洗碗', pay: 5 }),
     makeMenuItem({ icon: ICON('folded_clothes'), label: '摺衣服', pay: 3 }),
     makeMenuItem({ icon: ICON('water_flowers'), label: '澆花', pay: 2 }),

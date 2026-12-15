@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { money } from './money.js'
+import { UI_ICON } from '../data/tasks.js'
 
 export default function GoalView({ child, onSetGoal }) {
   const [editing, setEditing] = useState(!child.goal)
@@ -34,6 +35,7 @@ export default function GoalView({ child, onSetGoal }) {
       </header>
 
       <section className="lh-piggy">
+        <img className="lh-piggy-img" src={UI_ICON.piggy} alt="" />
         <span>存錢筒裡有</span>
         <b>{money(child.saved)}</b>
         <small>每週六結算時，爸媽會記下你放進存錢筒多少錢。</small>

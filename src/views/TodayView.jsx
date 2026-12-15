@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AVATAR } from '../data/avatar.js'
+import { UI_ICON } from '../data/tasks.js'
 import { formatFull, todayStr, weekStartOf } from '../utils/date.js'
 import { adjustText, canPickMenu, dayTotals, earnedOf, isWeekPaid, lateResult, menuQuota, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
@@ -76,12 +77,12 @@ export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMen
 
         <section className="lh-wallet">
           <div className="lh-wallet-row">
-            <span>今天賺到</span>
+            <span><img className="lh-mini-icon" src={UI_ICON.coins} alt="" />今天賺到</span>
             <b>{money(totals.approved)}</b>
           </div>
           {totals.bonus !== 0 && (
             <div className="lh-wallet-row is-bonus">
-              <span>爸媽獎勵</span>
+              <span><img className="lh-mini-icon" src={UI_ICON.gift} alt="" />爸媽獎勵</span>
               <b>{money(totals.bonus)}</b>
             </div>
           )}
@@ -93,6 +94,7 @@ export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMen
           )}
           <div className={week.total < 0 ? 'lh-wallet-row is-week is-negative' : 'lh-wallet-row is-week'}>
             <span>
+              {week.total < 0 && <img className="lh-mini-icon" src={UI_ICON.fine} alt="" />}
               {week.payslip
                 ? (week.total < 0 ? '這週罰金（已付）' : '這週薪水（已發）')
                 : (week.total < 0 ? '這週要付罰金（週六結算）' : '這週薪水（週六結算）')}
@@ -104,12 +106,12 @@ export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMen
         <button className="lh-goal-mini" onClick={onOpenGoal}>
           {child.goal ? (
             <>
-              <span>存錢目標：{child.goal.label}</span>
+              <span><img className="lh-mini-icon" src={UI_ICON.piggy} alt="" />存錢目標：{child.goal.label}</span>
               <div className="lh-progress"><span style={{ width: `${goalPercent}%` }} /></div>
               <small>存了 {money(child.saved)} / {money(child.goal.amount)}</small>
             </>
           ) : (
-            <span>設定一個存錢目標 →</span>
+            <span><img className="lh-mini-icon" src={UI_ICON.piggy} alt="" />設定一個存錢目標 →</span>
           )}
         </button>
       </aside>
@@ -133,9 +135,9 @@ export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMen
                 <strong>
                   {task.label}
                   {task.menuId ? <em className="lh-extra-tag is-menu">自選</em> : task.extra && <em className="lh-extra-tag">加班</em>}
-                  {task.deadline && <em className="lh-deadline-tag">{task.deadline} 前</em>}
+                  {task.deadline && <em className="lh-deadline-tag"><img className="lh-mini-icon" src={UI_ICON.clock} alt="" />{task.deadline} 前</em>}
                 </strong>
-                {task.deadline && <span className="lh-deadline-line">⏰ {task.deadline} 前</span>}
+                {task.deadline && <span className="lh-deadline-line"><img className="lh-mini-icon" src={UI_ICON.clock} alt="" />{task.deadline} 前</span>}
                 <small>{taskNote(task)}</small>
               </span>
               <span className={[
@@ -143,6 +145,7 @@ export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMen
                 task.status === 'approved' && earnedOf(task) < task.pay ? 'is-cut' : '',
                 task.status === 'approved' && task.originalPay < task.pay ? 'is-up' : '',
               ].filter(Boolean).join(' ')}>
+                {task.status === 'approved' && task.originalPay < task.pay && <img className="lh-mini-icon" src={UI_ICON.raise} alt="加碼" />}
                 {task.status === 'approved' ? earnedOf(task) : task.pay} 元
               </span>
               {task.deadline && task.status === 'todo' ? (
@@ -207,7 +210,7 @@ export default function TodayView({ child, onToggleTask, onPickMenu, onUnpickMen
             <div className="lh-eyebrow">爸媽獎勵</div>
             {totals.bonuses.map((b) => (
               <div key={b.id} className="lh-bonus-item">
-                <span>🎁 {b.reason || '爸媽獎勵'}</span>
+                <span><img className="lh-mini-icon is-big" src={UI_ICON.gift} alt="" />{b.reason || '爸媽獎勵'}</span>
                 <b>+{b.amount} 元</b>
               </div>
             ))}
