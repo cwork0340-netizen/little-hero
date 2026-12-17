@@ -7,7 +7,7 @@ import ChildSwitcher from './ChildSwitcher.jsx'
 import { formatCode } from '../utils/cloud.js'
 import { money } from './money.js'
 import BookList from './BookList.jsx'
-import { bookToCsv } from '../utils/book.js'
+import { bookToCsv, guessDevice, savedDeviceName, setDeviceName } from '../utils/book.js'
 
 function toPay(value) {
   const n = Math.round(Number(value))
@@ -888,6 +888,42 @@ const STATUS_TEXT = {
   missing: '雲端找不到這個家庭，請確認代碼',
 }
 
+// 這台裝置的名字：帳本上記「誰・哪台」的「哪台」
+function DeviceNameCard() {
+  const [name, setName] = useState(savedDeviceName())
+  const [saved, setSaved] = useState(false)
+  const guess = guessDevice()
+  function save(next) {
+    const clean = next.trim().slice(0, 20)
+    setDeviceName(clean)
+    setName(clean)
+    setSaved(true)
+  }
+  return (
+    <section className="lh-admin-card">
+      <h2>這台裝置叫什麼</h2>
+      <p>帳本會記下每個動作是哪台裝置按的。每台各設一次，例如「客廳平板」「爸爸手機」「媽媽手機」。這個名字只存在這台，不會影響其他裝置。</p>
+      <div className="lh-device-name">
+        <input
+          value={name}
+          maxLength={20}
+          placeholder={`沒填就自動判斷（目前判斷是：${guess}）`}
+          onChange={(e) => { setName(e.target.value); setSaved(false) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+          aria-label="這台裝置的名字"
+        />
+        <button className="lh-primary-button" onClick={() => save(name)}>儲存</button>
+      </div>
+      <div className="lh-device-quick">
+        {['客廳平板', '爸爸手機', '媽媽手機'].map((label) => (
+          <button key={label} className="lh-secondary-button" onClick={() => save(label)}>{label}</button>
+        ))}
+      </div>
+      {saved && <p className="lh-ok">已儲存：這台之後在帳本上會顯示「{name || guess}」。</p>}
+    </section>
+  )
+}
+
 function SyncTab({ cloud }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -908,6 +944,7 @@ function SyncTab({ cloud }) {
 
   return (
     <>
+      <DeviceNameCard />
       <section className="lh-admin-card">
         <h2>雲端同步</h2>
         <p className={cloud.status === 'offline' || cloud.status === 'missing' ? 'lh-warn' : ''}>

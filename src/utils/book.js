@@ -38,13 +38,40 @@ export function entryId() {
   return `${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`
 }
 
-export function deviceName() {
+// 這台裝置的名字：家長在「同步」頁取的名字（只存在這台，不會同步）
+const DEVICE_KEY = 'little-hero-device'
+
+export function savedDeviceName() {
+  try {
+    return (localStorage.getItem(DEVICE_KEY) || '').trim()
+  } catch {
+    return ''
+  }
+}
+
+export function setDeviceName(name) {
+  try {
+    if (name) localStorage.setItem(DEVICE_KEY, name.trim().slice(0, 20))
+    else localStorage.removeItem(DEVICE_KEY)
+  } catch {
+    // 忽略
+  }
+}
+
+// 沒取名字時用猜的：先看螢幕大小（短邊 600 以上算平板），再看瀏覽器自報的身分
+export function guessDevice() {
   if (typeof navigator === 'undefined') return '電腦'
   const ua = navigator.userAgent || ''
-  if (/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)) return '平板'
-  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return '平板'
-  if (/iPhone|iPod|Android|Mobile/i.test(ua)) return '手機'
+  const touch = navigator.maxTouchPoints > 0 || /iPhone|iPad|Android/i.test(ua)
+  const short = typeof screen !== 'undefined' ? Math.min(screen.width, screen.height) : 0
+  if (/iPad|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 0)) return '平板'
+  if (touch && short >= 600) return '平板'
+  if (touch) return '手機'
   return '電腦'
+}
+
+export function deviceName() {
+  return savedDeviceName() || guessDevice()
 }
 
 export function makeEntry(type, fields, who = {}) {
