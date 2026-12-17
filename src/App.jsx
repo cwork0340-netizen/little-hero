@@ -71,29 +71,38 @@ export default function App() {
   }
 
   // 孩子：打勾 → 等確認；再點一次可以取消
+  // 記下「要變成什麼」而不是「切換」：網路不穩重送時，重做幾次結果都一樣
   function toggleTask(taskId) {
     const today = todayStr()
+    const seen = child.days[today]?.tasks.find((t) => t.id === taskId)
+    if (!seen || seen.status === 'approved') return
+    const target = seen.status === 'todo' ? 'pending' : 'todo'
+    const jobId = seen.jobId
+    const now = new Date()
+    const tickedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
     updateChild(child.id, (item) => {
-      const task = item.days[today]?.tasks.find((t) => t.id === taskId)
-      if (!task || task.status === 'approved' || taskIsLocked(item, today)) return item
-      const now = new Date()
-      const tickedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-      return task.status === 'todo'
-        ? updateTask(item, today, taskId, { status: 'pending', tickedAt })
-        : updateTask(item, today, taskId, { status: 'todo', tickedAt: '' })
+      const tasks = item.days[today]?.tasks || []
+      // 找不到同一個編號時（別台先產生了今天的清單），用「同一個常態任務」對回去
+      const task = tasks.find((t) => t.id === taskId) || (jobId ? tasks.find((t) => t.jobId === jobId && !t.extra) : null)
+      if (!task || task.status === target || task.status === 'approved' || taskIsLocked(item, today)) return item
+      return target === 'pending'
+        ? updateTask(item, today, task.id, { status: 'pending', tickedAt })
+        : updateTask(item, today, task.id, { status: 'todo', tickedAt: '' })
     })
   }
 
   // 孩子：從自選菜單挑一項加到今天
   function pickMenu(menuId) {
     const today = todayStr()
+    const menuItem = (child.menu || []).find((m) => m.id === menuId)
+    if (!menuItem) return
+    const newTask = makeMenuTask(menuItem)
     updateChild(child.id, (item) => {
       if (taskIsLocked(item, today)) return item
       const withDay = ensureDay(item, today)
       const day = withDay.days[today]
-      const menuItem = (withDay.menu || []).find((m) => m.id === menuId)
-      if (!menuItem || !canPickMenu(day, menuItem)) return item
-      return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, makeMenuTask(menuItem)] } } }
+      if (day.tasks.some((t) => t.id === newTask.id) || !canPickMenu(day, menuItem)) return item
+      return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, newTask] } } }
     })
   }
 
@@ -113,7 +122,8 @@ export default function App() {
     updateChild(childId, (item) => {
       if (taskIsLocked(item, date)) return item
       const task = item.days[date]?.tasks.find((t) => t.id === taskId)
-      if (!task) return item
+      // 只處理還在等確認的（重送時已經確認／退回過的就不再動）
+      if (!task || task.status !== 'pending') return item
       return updateTask(item, date, taskId, approve ? approvePatch(task, actualTime, adjust) : { status: 'todo', tickedAt: '' })
     })
   }
@@ -121,11 +131,12 @@ export default function App() {
   // 家長：發獎勵（記在今天，不用再確認）
   function addBonus(childId, { amount, reason }) {
     const today = todayStr()
+    const bonus = makeBonus({ amount, reason }, parent?.name)
     updateChild(childId, (item) => {
       if (taskIsLocked(item, today)) return item
       const withDay = ensureDay(item, today)
       const day = withDay.days[today]
-      const bonus = makeBonus({ amount, reason }, parent?.name)
+      if ((day.bonuses || []).some((b) => b.id === bonus.id)) return item
       return { ...withDay, days: { ...withDay.days, [today]: { ...day, bonuses: [...(day.bonuses || []), bonus] } } }
     })
   }
@@ -158,11 +169,13 @@ export default function App() {
 
   function addExtraTask(childId, task) {
     const today = todayStr()
+    const newTask = makeExtraTask(task)
     updateChild(childId, (item) => {
       if (taskIsLocked(item, today)) return item
       const withDay = ensureDay(item, today)
       const day = withDay.days[today]
-      return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, makeExtraTask(task)] } } }
+      if (day.tasks.some((t) => t.id === newTask.id)) return item
+      return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, newTask] } } }
     })
   }
 
@@ -223,7 +236,7 @@ export default function App() {
   function addChild(name, line) {
     const nextId = Math.max(0, ...state.children.map((item) => item.id)) + 1
     const next = ensureDay(makeChild(nextId, name, line))
-    setState((current) => ({ ...current, children: [...current.children, next] }))
+    setState((current) => (current.children.some((item) => item.id === next.id) ? current : { ...current, children: [...current.children, next] }))
     setActiveId(next.id)
   }
 
