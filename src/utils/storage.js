@@ -1,7 +1,9 @@
 import { CHILDREN_INIT, EVERY_DAY, TASK_ICON_CHOICES, makeChild } from '../data/tasks.js'
+import { isValidEntry, migrateChildToBook, sortBook, unionBook } from './book.js'
 
 const KEY = 'little-hero-v1'
-export const SCHEMA_VERSION = 8
+// 第 9 版：跟錢有關的動作改記在帳本（state.book），孩子身上只留設定和每天的任務清單
+export const SCHEMA_VERSION = 9
 
 export const DEFAULT_PARENTS = [
   { id: 1, name: '家長 1', pin: '1234' },
@@ -88,7 +90,7 @@ function normalizeChild(child, index, version) {
 }
 
 export function initialState() {
-  return { version: SCHEMA_VERSION, parents: DEFAULT_PARENTS, children: CHILDREN_INIT }
+  return { version: SCHEMA_VERSION, parents: DEFAULT_PARENTS, children: CHILDREN_INIT, book: [] }
 }
 
 // 把任何來源（本機或雲端）的資料整理成目前的格式；格式不對回傳 null
@@ -106,7 +108,16 @@ export function normalizeState(state) {
   const parents = Array.isArray(state.parents) && state.parents.length
     ? state.parents.map(normalizeParent)
     : [{ ...DEFAULT_PARENTS[0], pin: legacyPin }]
-  return { version: SCHEMA_VERSION, parents, children }
+  let book = Array.isArray(state.book) ? sortBook(state.book.filter(isValidEntry)) : []
+  // 第 8 版：任務狀態、獎勵、結算記在孩子身上，轉成帳本
+  if (version >= 7 && version < 9) {
+    children = children.map((child) => {
+      const moved = migrateChildToBook(child)
+      book = unionBook(book, moved.book)
+      return moved.child
+    })
+  }
+  return { version: SCHEMA_VERSION, parents, children, book }
 }
 
 export function loadState() {

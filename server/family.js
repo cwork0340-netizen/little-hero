@@ -55,6 +55,9 @@ export async function writeFamily(store, code, state, etag) {
   if (!etag) return { status: 400, error: '缺少版本資訊' }
   const current = await store.read(pathOf(code))
   if (!current) return { status: 404, error: '找不到這個家庭代碼' }
+  // 舊版 App 不認得新格式，寫進來會把帳本弄丟：擋下來，請它更新
+  const stored = Number(JSON.parse(current.text)?.version || 0)
+  if (Number(state.version || 0) < stored) return { status: 426, error: '這台的 App 是舊版，請完全關掉再打開' }
   try {
     const result = await store.write(pathOf(code), JSON.stringify(state), { ifMatch: etag })
     return { status: 200, etag: result.etag }

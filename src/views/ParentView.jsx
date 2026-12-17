@@ -6,6 +6,8 @@ import { isWeekPaid, lateResult, payableWeeks, pendingTasks, weekSummary } from 
 import ChildSwitcher from './ChildSwitcher.jsx'
 import { formatCode } from '../utils/cloud.js'
 import { money } from './money.js'
+import BookList from './BookList.jsx'
+import { bookToCsv } from '../utils/book.js'
 
 function toPay(value) {
   const n = Math.round(Number(value))
@@ -948,6 +950,37 @@ function SyncTab({ cloud }) {
   )
 }
 
+// ── 帳本：每個動作一行，誰、哪台、幾點做了什麼 ──
+function BookTab({ child, book }) {
+  const [limit, setLimit] = useState(150)
+  const mine = book.filter((entry) => entry.childId === child.id)
+  const shown = mine.slice(-limit)
+  function exportCsv() {
+    const blob = new Blob([bookToCsv(mine)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${child.name}的帳本-${todayStr()}.csv`
+    document.body.appendChild(a)
+    a.click()
+    setTimeout(() => {
+      a.remove()
+      URL.revokeObjectURL(url)
+    }, 1000)
+  }
+  return (
+    <section className="lh-admin-card">
+      <h2>{child.name}的帳本</h2>
+      <p>每個動作都記一行，只會往下加，不會被改掉或蓋掉。幾台裝置同步時，帳本會合在一起。</p>
+      <button className="lh-secondary-button lh-book-export" onClick={exportCsv} disabled={!mine.length}>匯出表格（Google 試算表可開）</button>
+      <BookList entries={shown} grouped />
+      {mine.length > shown.length && (
+        <button className="lh-secondary-button" onClick={() => setLimit((n) => n + 300)}>看更早的紀錄</button>
+      )}
+    </section>
+  )
+}
+
 export default function ParentView(props) {
   const { childrenList, activeId, parents, onBack, onSelectChild } = props
   const [tab, setTab] = useState('review')
@@ -962,6 +995,7 @@ export default function ParentView(props) {
     ['menu', '自選菜單'],
     ['bonus', '爸媽獎勵'],
     ['savings', '存錢筒'],
+    ['book', '帳本'],
     ['kids', '孩子'],
     ['parents', '家長'],
     ['sync', '同步'],
@@ -992,6 +1026,7 @@ export default function ParentView(props) {
         {tab === 'menu' && <MenuTab child={child} {...props} />}
         {tab === 'bonus' && <BonusTab child={child} {...props} />}
         {tab === 'savings' && <SavingsTab child={child} {...props} />}
+        {tab === 'book' && <BookTab child={child} book={props.book || []} />}
         {tab === 'kids' && <KidsTab {...props} />}
         {tab === 'parents' && <ParentsTab parents={parents} onSetParents={props.onSetParents} />}
         {tab === 'sync' && <SyncTab cloud={props.cloud} />}

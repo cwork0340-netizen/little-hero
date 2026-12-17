@@ -12,9 +12,10 @@
 import { MENU_DAILY_CAP, newId } from '../data/tasks.js'
 import { addDays, dayOfWeek, timeToMinutes, todayStr, weekDates, weekStartOf } from './date.js'
 
-function taskFromJob(job) {
+// 常態任務產生的當天任務，編號固定是「日期＋任務」，每台裝置算出來都一樣
+function taskFromJob(job, date) {
   return {
-    id: newId(),
+    id: `${date}-j${job.id}`,
     jobId: job.id,
     icon: job.icon,
     label: job.label,
@@ -64,27 +65,29 @@ export function jobsForDate(child, date) {
 // 當天第一次打開時，依固定任務產生當天的清單
 export function ensureDay(child, date = todayStr()) {
   if (child.days[date]) return child
-  const tasks = jobsForDate(child, date).map(taskFromJob)
+  const tasks = jobsForDate(child, date).map((job) => taskFromJob(job, date))
   return { ...child, days: { ...child.days, [date]: { tasks } } }
 }
 
-// 家長改了固定任務後，讓「今天」跟著更新（已打勾的任務不動）
-export function syncDayWithTemplate(child, date = todayStr()) {
+// 家長改了固定任務後，讓「今天」跟著更新（孩子已經打勾的不動）
+//   statusOf(taskId) 回傳帳本算出來的狀態
+export function syncDayWithTemplate(child, date = todayStr(), statusOf = () => 'todo', locked = false) {
   const day = child.days[date]
-  if (!day || isWeekPaid(child, weekStartOf(date))) return child
+  if (!day || locked) return child
   const jobs = jobsForDate(child, date)
   const jobIds = new Set(jobs.map((job) => job.id))
-  const kept = day.tasks.filter((task) => task.extra || task.status !== 'todo' || jobIds.has(task.jobId))
+  const started = (task) => statusOf(task.id) !== 'todo'
+  const kept = day.tasks.filter((task) => started(task) || jobIds.has(task.jobId))
   const updated = kept.map((task) => {
-    if (task.extra || task.status !== 'todo') return task
+    if (started(task)) return task
     const job = jobs.find((item) => item.id === task.jobId)
-    return job ? { ...taskFromJob(job), id: task.id } : task
+    return job ? { ...taskFromJob(job, date), id: task.id } : task
   })
   const existing = new Set(updated.map((task) => task.jobId))
-  const added = jobs.filter((job) => !existing.has(job.id)).map(taskFromJob)
+  const added = jobs.filter((job) => !existing.has(job.id)).map((job) => taskFromJob(job, date))
   const ordered = [
     ...jobs.map((job) => updated.find((task) => task.jobId === job.id) || added.find((task) => task.jobId === job.id)).filter(Boolean),
-    ...updated.filter((task) => task.extra || !jobIds.has(task.jobId)),
+    ...updated.filter((task) => !jobIds.has(task.jobId)),
   ]
   return { ...child, days: { ...child.days, [date]: { ...day, tasks: ordered } } }
 }

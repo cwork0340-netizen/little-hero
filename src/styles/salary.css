@@ -510,3 +510,44 @@ img.lh-mini-icon { display: inline-block; }
 }
 @media (min-width: 601px) { .lh-deadline-line { display: none; } }
 @media (max-width: 480px) { img.lh-cal-gift { top: auto; bottom: 2px; right: 2px; } }
+
+/* ── 帳本 ── */
+.lh-book-title { margin: 18px 0 8px; font-size: 16px; }
+.lh-book { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgba(80, 60, 30, 0.1); }
+.lh-book-row {
+  display: grid;
+  grid-template-columns: 48px 112px 1fr;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 9px 2px;
+  border-bottom: 1px solid rgba(80, 60, 30, 0.1);
+  font-size: 15px;
+}
+.lh-book-row time { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--muted); }
+.lh-book-who { font-size: 13px; font-weight: 800; color: var(--muted); }
+.lh-book-row.is-parent .lh-book-who { color: #6b4fa0; }
+.lh-book-row.is-child .lh-book-who { color: var(--green-dark); }
+.lh-book-what { font-weight: 700; }
+.lh-book-row.is-reject .lh-book-what,
+.lh-book-row.is-untick .lh-book-what,
+.lh-book-row.is-unbonus .lh-book-what,
+.lh-book-row.is-remove .lh-book-what { color: #a0522d; }
+.lh-book-day h3 { margin: 16px 0 6px; font-size: 15px; }
+.lh-book-groups + .lh-secondary-button { margin-top: 14px; }
+@media (max-width: 480px) {
+  .lh-book-row { grid-template-columns: 44px 1fr; }
+  .lh-book-what { grid-column: 1 / -1; }
+}
+
+/* ── 確認時填時間：欄位放大 ── */
+.lh-review-time input {
+  width: 100%;
+  max-width: 320px;
+  min-height: 56px;
+  font-size: 24px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 1px;
+}
+.lh-review-time em { width: 100%; }
+.lh-book-export { margin: 4px 0 8px; }

@@ -68,10 +68,10 @@ export function useCloudSync(initialState, prepare) {
         }
         if (res.status === 409) {
           // 別台先改了：拿雲端最新版，再把這台還沒上傳的動作重新套上去
+          // 帳本兩邊合起來，所以這台記過的帳一定還在；設定類的動作再重新套一次
           const base = prepare(res.state)
-          const next = pending.current.length
-            ? pending.current.reduce((s, fn) => fn(s), base)
-            : mergeProgress(base, snapshot)
+          const replayed = pending.current.reduce((s, fn) => fn(s), base)
+          const next = mergeProgress(replayed, snapshot)
           setMeta({ etag: res.etag })
           replace(next)
           continue
@@ -113,11 +113,12 @@ export function useCloudSync(initialState, prepare) {
           return
         }
         const raw = res.state
-        const base = prepare(raw)
+        // 這台帳本上有、雲端還沒有的（例如上次上傳沒成功），一起留下來
+        const base = mergeProgress(prepare(raw), stateRef.current)
         setMeta({ etag: res.etag })
         replace(base)
         markSynced()
-        // prepare 可能補上了「今天」的清單，要再傳上去
+        // prepare 可能補上了「今天」的清單、或這台有雲端沒有的帳，要再傳上去
         if (JSON.stringify(base) !== JSON.stringify(raw)) {
           setMeta({ dirty: true })
           schedulePush()

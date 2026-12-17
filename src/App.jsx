@@ -7,15 +7,13 @@ import {
   approvePatch,
   canPickMenu,
   ensureDay,
-  makeBonus,
   makeMenuTask,
   isWeekPaid,
   makeExtraTask,
-  makePayslip,
   syncDayWithTemplate,
-  updateTask,
   weekSummary,
 } from './utils/ledger.js'
+import { deriveState, makeEntry, makePaySlipEntry } from './utils/book.js'
 import { DEFAULT_PARENTS, initialState, loadState, normalizeState, saveState } from './utils/storage.js'
 import TodayView from './views/TodayView.jsx'
 import CalendarView from './views/CalendarView.jsx'
@@ -44,9 +42,12 @@ export default function App() {
   const [parent, setParent] = useState(null)
 
   const parents = state.parents?.length ? state.parents : DEFAULT_PARENTS
+  // 畫面看到的一切都從帳本算出來
+  const view = useMemo(() => deriveState(state), [state])
+  const book = view.book || []
   const child = useMemo(
-    () => state.children.find((item) => item.id === activeId) || state.children[0],
-    [state.children, activeId],
+    () => view.children.find((item) => item.id === activeId) || view.children[0],
+    [view.children, activeId],
   )
 
   useEffect(() => {
@@ -59,6 +60,22 @@ export default function App() {
     return () => clearInterval(timer)
   }, [])
 
+  const asChild = () => ({ name: child?.name || '孩子', role: 'child' })
+  const asParent = () => ({ name: parent?.name || '家長', role: 'parent' })
+  const derivedChild = (childId) => view.children.find((item) => item.id === childId)
+  const locked = (item, date) => isWeekPaid(item, weekStartOf(date))
+
+  // 記帳：同一行只會記一次（網路重送也一樣）
+  function record(...entries) {
+    if (!entries.length) return
+    setState((current) => {
+      const have = new Set((current.book || []).map((e) => e.id))
+      const fresh = entries.filter((e) => !have.has(e.id))
+      return fresh.length ? { ...current, book: [...(current.book || []), ...fresh] } : current
+    })
+  }
+
+  // 設定類的修改（任務設定、菜單、目標、家長…）
   function updateChild(childId, fn) {
     setState((current) => ({
       ...current,
@@ -66,147 +83,127 @@ export default function App() {
     }))
   }
 
-  function taskIsLocked(item, date) {
-    return isWeekPaid(item, weekStartOf(date))
-  }
-
   // 孩子：打勾 → 等確認；再點一次可以取消
-  // 記下「要變成什麼」而不是「切換」：網路不穩重送時，重做幾次結果都一樣
   function toggleTask(taskId) {
     const today = todayStr()
-    const seen = child.days[today]?.tasks.find((t) => t.id === taskId)
-    if (!seen || seen.status === 'approved') return
-    const target = seen.status === 'todo' ? 'pending' : 'todo'
-    const jobId = seen.jobId
-    const now = new Date()
-    const tickedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    updateChild(child.id, (item) => {
-      const tasks = item.days[today]?.tasks || []
-      // 找不到同一個編號時（別台先產生了今天的清單），用「同一個常態任務」對回去
-      const task = tasks.find((t) => t.id === taskId) || (jobId ? tasks.find((t) => t.jobId === jobId && !t.extra) : null)
-      if (!task || task.status === target || task.status === 'approved' || taskIsLocked(item, today)) return item
-      return target === 'pending'
-        ? updateTask(item, today, task.id, { status: 'pending', tickedAt })
-        : updateTask(item, today, task.id, { status: 'todo', tickedAt: '' })
-    })
+    const task = child.days[today]?.tasks.find((t) => t.id === taskId)
+    if (!task || task.status === 'approved' || locked(child, today)) return
+    const base = { childId: child.id, date: today, taskId, label: task.label }
+    if (task.status === 'todo') {
+      const now = new Date()
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      record(makeEntry('tick', { ...base, time, punch: Boolean(task.deadline) }, asChild()))
+    } else {
+      record(makeEntry('untick', base, asChild()))
+    }
   }
 
   // 孩子：從自選菜單挑一項加到今天
   function pickMenu(menuId) {
     const today = todayStr()
     const menuItem = (child.menu || []).find((m) => m.id === menuId)
-    if (!menuItem) return
-    const newTask = makeMenuTask(menuItem)
-    updateChild(child.id, (item) => {
-      if (taskIsLocked(item, today)) return item
-      const withDay = ensureDay(item, today)
-      const day = withDay.days[today]
-      if (day.tasks.some((t) => t.id === newTask.id) || !canPickMenu(day, menuItem)) return item
-      return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, newTask] } } }
-    })
+    const day = child.days[today]
+    if (!menuItem || locked(child, today) || !canPickMenu(day, menuItem)) return
+    const task = makeMenuTask(menuItem)
+    delete task.status
+    record(makeEntry('pick', { childId: child.id, date: today, task, label: task.label }, asChild()))
   }
 
   // 孩子：還沒打勾的自選任務可以自己拿掉
   function unpickMenu(taskId) {
     const today = todayStr()
-    updateChild(child.id, (item) => {
-      const day = item.days[today]
-      if (!day || taskIsLocked(item, today)) return item
-      const tasks = day.tasks.filter((task) => !(task.id === taskId && task.menuId && task.status === 'todo'))
-      return { ...item, days: { ...item.days, [today]: { ...day, tasks } } }
-    })
+    const task = child.days[today]?.tasks.find((t) => t.id === taskId)
+    if (!task || !task.menuId || task.status !== 'todo' || locked(child, today)) return
+    record(makeEntry('remove', { childId: child.id, date: today, taskId, label: task.label }, asChild()))
+  }
+
+  function approveEntry(item, date, task, actualTime, adjust = {}) {
+    const fields = { childId: item.id, date, taskId: task.id, label: task.label, actualTime: actualTime || '' }
+    if (Number.isFinite(adjust.pay) && adjust.pay !== task.pay) Object.assign(fields, { pay: adjust.pay, note: (adjust.note || '').trim() })
+    fields.earned = approvePatch(task, actualTime, adjust).earned
+    return makeEntry('approve', fields, asParent())
   }
 
   // 家長：確認（可帶實際完成時間、改價錢）或退回
   function reviewTask(childId, date, taskId, approve, actualTime = '', adjust = {}) {
-    updateChild(childId, (item) => {
-      if (taskIsLocked(item, date)) return item
-      const task = item.days[date]?.tasks.find((t) => t.id === taskId)
-      // 只處理還在等確認的（重送時已經確認／退回過的就不再動）
-      if (!task || task.status !== 'pending') return item
-      return updateTask(item, date, taskId, approve ? approvePatch(task, actualTime, adjust) : { status: 'todo', tickedAt: '' })
-    })
+    const item = derivedChild(childId)
+    const task = item?.days[date]?.tasks.find((t) => t.id === taskId)
+    if (!task || task.status !== 'pending' || locked(item, date)) return
+    record(approve
+      ? approveEntry(item, date, task, actualTime, adjust)
+      : makeEntry('reject', { childId, date, taskId, label: task.label }, asParent()))
+  }
+
+  function approveAll(childId, times = {}, adjusts = {}) {
+    const item = derivedChild(childId)
+    if (!item) return
+    const entries = []
+    for (const [date, day] of Object.entries(item.days)) {
+      if (locked(item, date)) continue
+      for (const task of day.tasks) {
+        if (task.status === 'pending') entries.push(approveEntry(item, date, task, times[task.id], adjusts[task.id]))
+      }
+    }
+    record(...entries)
   }
 
   // 家長：發獎勵（記在今天，不用再確認）
   function addBonus(childId, { amount, reason }) {
     const today = todayStr()
-    const bonus = makeBonus({ amount, reason }, parent?.name)
-    updateChild(childId, (item) => {
-      if (taskIsLocked(item, today)) return item
-      const withDay = ensureDay(item, today)
-      const day = withDay.days[today]
-      if ((day.bonuses || []).some((b) => b.id === bonus.id)) return item
-      return { ...withDay, days: { ...withDay.days, [today]: { ...day, bonuses: [...(day.bonuses || []), bonus] } } }
-    })
+    const item = derivedChild(childId)
+    if (!item || locked(item, today)) return
+    record(makeEntry('bonus', { childId, date: today, amount, reason: reason || '' }, asParent()))
   }
 
   function removeBonus(childId, date, bonusId) {
-    updateChild(childId, (item) => {
-      const day = item.days[date]
-      if (!day || taskIsLocked(item, date)) return item
-      return { ...item, days: { ...item.days, [date]: { ...day, bonuses: (day.bonuses || []).filter((b) => b.id !== bonusId) } } }
-    })
+    const item = derivedChild(childId)
+    const bonus = item?.days[date]?.bonuses.find((b) => b.id === bonusId)
+    if (!bonus || locked(item, date)) return
+    record(makeEntry('unbonus', { childId, date, bonusId, amount: bonus.amount, reason: bonus.reason }, asParent()))
   }
 
   function setMenu(childId, menu) {
     updateChild(childId, (item) => ({ ...item, menu }))
   }
 
-  function approveAll(childId, times = {}, adjusts = {}) {
-    updateChild(childId, (item) => {
-      const days = { ...item.days }
-      for (const date of Object.keys(days)) {
-        if (taskIsLocked(item, date)) continue
-        days[date] = {
-          ...days[date],
-          tasks: days[date].tasks.map((task) => (task.status === 'pending' ? { ...task, ...approvePatch(task, times[task.id], adjusts[task.id]) } : task)),
-        }
-      }
-      return { ...item, days }
-    })
-  }
-
-  function addExtraTask(childId, task) {
+  function addExtraTask(childId, input) {
     const today = todayStr()
-    const newTask = makeExtraTask(task)
-    updateChild(childId, (item) => {
-      if (taskIsLocked(item, today)) return item
-      const withDay = ensureDay(item, today)
-      const day = withDay.days[today]
-      if (day.tasks.some((t) => t.id === newTask.id)) return item
-      return { ...withDay, days: { ...withDay.days, [today]: { ...day, tasks: [...day.tasks, newTask] } } }
-    })
+    const item = derivedChild(childId)
+    if (!item || locked(item, today)) return
+    const task = makeExtraTask(input)
+    delete task.status
+    record(makeEntry('extra', { childId, date: today, task, label: task.label }, asParent()))
   }
 
   function removeTodayTask(childId, taskId) {
     const today = todayStr()
-    updateChild(childId, (item) => {
-      const day = item.days[today]
-      if (!day || taskIsLocked(item, today)) return item
-      const tasks = day.tasks.filter((task) => task.id !== taskId || task.status === 'approved')
-      return { ...item, days: { ...item.days, [today]: { ...day, tasks } } }
-    })
+    const item = derivedChild(childId)
+    const task = item?.days[today]?.tasks.find((t) => t.id === taskId)
+    if (!task || task.status === 'approved' || locked(item, today)) return
+    record(makeEntry('remove', { childId, date: today, taskId, label: task.label }, asParent()))
   }
 
   function setJobs(childId, jobs) {
-    updateChild(childId, (item) => syncDayWithTemplate({ ...item, jobs }))
+    const today = todayStr()
+    const item = derivedChild(childId)
+    const statusOf = (taskId) => item?.days[today]?.tasks.find((t) => t.id === taskId)?.status || 'todo'
+    const isLocked = item ? locked(item, today) : false
+    updateChild(childId, (raw) => syncDayWithTemplate({ ...raw, jobs }, today, statusOf, isLocked))
   }
 
   // 每週六結算：正數發薪（可存一部分），負數收罰金（可從存錢筒扣）
   function payWeek(childId, weekStart, { saved = 0, usePiggy = false } = {}) {
-    updateChild(childId, (item) => {
-      if (isWeekPaid(item, weekStart)) return item
-      const week = weekSummary(item, weekStart)
-      if (week.pendingCount > 0) return item
-      const who = parent?.name || '家長'
-      if (week.total >= 0) {
-        const keep = Math.min(Math.max(0, Math.round(saved) || 0), week.total)
-        return { ...item, saved: item.saved + keep, payslips: [...item.payslips, makePayslip(week, { saved: keep }, who)] }
-      }
+    const item = derivedChild(childId)
+    if (!item || isWeekPaid(item, weekStart)) return
+    const week = weekSummary(item, weekStart)
+    if (week.pendingCount > 0) return
+    if (week.total >= 0) {
+      const keep = Math.min(Math.max(0, Math.round(saved) || 0), week.total)
+      record(makePaySlipEntry(item, weekStart, { saved: keep }, asParent()))
+    } else {
       const fromPiggy = usePiggy ? Math.min(item.saved, -week.total) : 0
-      return { ...item, saved: item.saved - fromPiggy, payslips: [...item.payslips, makePayslip(week, { fromPiggy }, who)] }
-    })
+      record(makePaySlipEntry(item, weekStart, { fromPiggy }, asParent()))
+    }
   }
 
   function setGoal(childId, goal) {
@@ -214,19 +211,14 @@ export default function App() {
   }
 
   function completeGoal(childId) {
-    updateChild(childId, (item) => {
-      if (!item.goal) return item
-      return {
-        ...item,
-        saved: Math.max(0, item.saved - item.goal.amount),
-        goalsDone: [...item.goalsDone, { ...item.goal, date: todayStr() }],
-        goal: null,
-      }
-    })
+    const item = derivedChild(childId)
+    if (!item?.goal) return
+    record(makeEntry('goal', { childId, label: item.goal.label, amount: item.goal.amount }, asParent()))
+    updateChild(childId, (raw) => ({ ...raw, goal: null }))
   }
 
   function setSaved(childId, amount) {
-    updateChild(childId, (item) => ({ ...item, saved: Math.max(0, Math.round(amount) || 0) }))
+    record(makeEntry('piggy', { childId, amount: Math.max(0, Math.round(amount) || 0) }, asParent()))
   }
 
   function patchChild(childId, patch) {
@@ -282,7 +274,7 @@ export default function App() {
         />
       )}
 
-      {screen === 'calendar' && <CalendarView child={child} />}
+      {screen === 'calendar' && <CalendarView child={child} book={book} />}
 
       {screen === 'goal' && <GoalView child={child} onSetGoal={(goal) => setGoal(child.id, goal)} />}
 
@@ -295,7 +287,7 @@ export default function App() {
             </div>
           </header>
           <ChildSwitcher
-            childrenList={state.children}
+            childrenList={view.children}
             activeId={child.id}
             onSelect={(id) => {
               setActiveId(id)
@@ -318,7 +310,7 @@ export default function App() {
 
       {screen === 'parent' && (
         <ParentView
-          childrenList={state.children}
+          childrenList={view.children}
           activeId={child.id}
           parents={parents}
           onBack={() => {
@@ -343,6 +335,7 @@ export default function App() {
           onDeleteChild={deleteChild}
           onSetParents={setParents}
           cloud={cloud}
+          book={book}
         />
       )}
 

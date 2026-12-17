@@ -5,6 +5,8 @@
 //   etag   目前手上這份資料是雲端的哪一版
 //   dirty  有改過但還沒成功上傳
 
+import { unionBook } from './book.js'
+
 const META_KEY = 'little-hero-cloud'
 
 export function loadMeta() {
@@ -62,35 +64,18 @@ export function formatCode(text) {
   return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean
 }
 
-// 離線期間改的東西，回到線上時雲端又被別台改過：
-// 以雲端為主，把這台「比較前面的進度」補進去（打勾、確認、新加的任務與日子）
-const RANK = { todo: 0, pending: 1, approved: 2 }
-
+// 把這台的資料併進雲端版本：
+//   帳本：兩邊合起來（同一行只留一份），所以誰的動作都不會被蓋掉
+//   設定與每天的任務清單：以雲端為主，雲端沒有的日子才用這台的
 export function mergeProgress(cloud, local) {
   const children = cloud.children.map((cloudChild) => {
     const localChild = local.children.find((c) => c.id === cloudChild.id)
     if (!localChild) return cloudChild
     const days = { ...cloudChild.days }
-    for (const [date, localDay] of Object.entries(localChild.days || {})) {
-      const cloudDay = days[date]
-      if (!cloudDay) {
-        days[date] = localDay
-        continue
-      }
-      const tasks = cloudDay.tasks.map((task) => {
-        const mine = localDay.tasks.find((t) => t.id === task.id)
-        return mine && (RANK[mine.status] || 0) > (RANK[task.status] || 0) ? mine : task
-      })
-      for (const mine of localDay.tasks) {
-        if (!tasks.some((t) => t.id === mine.id) && (mine.status !== 'todo' || mine.menuId)) tasks.push(mine)
-      }
-      const bonuses = [...(cloudDay.bonuses || [])]
-      for (const mine of localDay.bonuses || []) {
-        if (!bonuses.some((b) => b.id === mine.id)) bonuses.push(mine)
-      }
-      days[date] = { ...cloudDay, tasks, bonuses }
+    for (const [date, day] of Object.entries(localChild.days || {})) {
+      if (!days[date]) days[date] = day
     }
     return { ...cloudChild, days }
   })
-  return { ...cloud, children }
+  return { ...cloud, children, book: unionBook(cloud.book || [], local.book || []) }
 }

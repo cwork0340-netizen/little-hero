@@ -3,6 +3,8 @@ import { UI_ICON } from '../data/tasks.js'
 import { WEEKDAY_LABELS, formatFull, monthWeeks, parseDate, todayStr } from '../utils/date.js'
 import { adjustText, dayTotals, earnedOf, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
+import { entriesOfDay } from '../utils/book.js'
+import BookList from './BookList.jsx'
 
 const STATUS_LABEL = { todo: '沒做', pending: '等確認', approved: '已確認' }
 
@@ -11,7 +13,7 @@ function level(amount, max) {
   return Math.min(4, Math.ceil((amount / max) * 4))
 }
 
-export default function CalendarView({ child }) {
+export default function CalendarView({ child, book = [] }) {
   const today = todayStr()
   const now = parseDate(today)
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() })
@@ -121,6 +123,8 @@ export default function CalendarView({ child }) {
         ) : (
           <p className="lh-note-copy">這天沒有打工紀錄。</p>
         )}
+        <h3 className="lh-book-title">這天的明細</h3>
+        <BookList entries={entriesOfDay(book, child.id, selected)} empty="這天還沒有人按過。" />
       </section>
     </div>
   )
