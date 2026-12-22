@@ -108,7 +108,8 @@ export function lateResult(task, actualTime) {
   }
   const lateMinutes = actual - deadline
   const step = Math.max(1, task.lateStep || 1)
-  const fine = Math.ceil(lateMinutes / step) * (task.lateFine || 0)
+  // 滿一格才扣：期限 07:40、每 5 分鐘 → 07:44 不扣，07:45 扣一格
+  const fine = Math.floor(lateMinutes / step) * (task.lateFine || 0)
   return { lateMinutes, fine, earned: task.pay - fine }
 }
 

@@ -81,7 +81,7 @@ function TextField({ value, onCommit, label, validate, ...rest }) {
 
 export function ruleText(task) {
   if (!task.deadline) return ''
-  return `${task.deadline} 前，每遲 ${task.lateStep} 分鐘扣 ${task.lateFine} 元`
+  return `${task.deadline} 前，每滿 ${task.lateStep} 分鐘扣 ${task.lateFine} 元`
 }
 
 function IconPicker({ value, onChange }) {
@@ -163,8 +163,8 @@ function RuleFields({ value, onChange }) {
       {value.deadline && (
         <>
           <label>
-            <span>每遲幾分鐘</span>
-            <NumberInput min={1} max={999} label="每遲幾分鐘" value={value.lateStep} onCommit={(v) => onChange({ lateStep: v })} aria-label="每遲幾分鐘" />
+            <span>遲到每滿幾分鐘</span>
+            <NumberInput min={1} max={999} label="遲到每滿幾分鐘" value={value.lateStep} onCommit={(v) => onChange({ lateStep: v })} aria-label="遲到每滿幾分鐘" />
           </label>
           <label>
             <span>扣幾元</span>

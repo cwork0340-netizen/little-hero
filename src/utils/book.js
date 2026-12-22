@@ -141,7 +141,10 @@ export function deriveChild(child, book) {
         // 不管順序先後（各台時鐘可能差一點），確認一定算數
         if (task && task.status !== 'approved') {
           const adjust = Number.isFinite(entry.pay) ? { pay: entry.pay, note: entry.note } : {}
-          Object.assign(task, approvePatch(task, entry.actualTime || '', adjust), { approvedBy: entry.by })
+          const patch = approvePatch(task, entry.actualTime || '', adjust)
+          // 確認當下算好的金額記在帳本裡，以後規則改了也不會動到舊紀錄
+          if (Number.isFinite(entry.earned)) Object.assign(patch, { earned: entry.earned, fine: Math.max(0, (patch.pay ?? task.pay) - entry.earned) })
+          Object.assign(task, patch, { approvedBy: entry.by })
         }
         break
       case 'reject':
