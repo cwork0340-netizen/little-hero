@@ -135,6 +135,11 @@ export function adjustText(task) {
   return `${head}：原本 ${task.originalPay} 元${task.adjustNote ? `・${task.adjustNote}` : ''}`
 }
 
+// 遲到的說明一律寫「實拿」，跟真正算進去的錢一致
+export function lateText(lateMinutes, earned) {
+  return `遲到 ${lateMinutes} 分鐘，實拿 ${earned} 元`
+}
+
 export function earnedOf(task) {
   return Number.isFinite(task.earned) ? task.earned : task.pay
 }

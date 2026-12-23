@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useCloudSync } from './utils/useCloudSync.js'
 import SetupView from './views/SetupView.jsx'
-import { makeChild } from './data/tasks.js'
+import { makeChild, newId } from './data/tasks.js'
 import { todayStr, weekStartOf } from './utils/date.js'
 import {
   approvePatch,
@@ -94,7 +94,7 @@ export default function App() {
       const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
       record(makeEntry('tick', { ...base, time, punch: Boolean(task.deadline) }, asChild()))
     } else {
-      record(makeEntry('untick', base, asChild()))
+      record(makeEntry('untick', { ...base, tickId: task.tickId }, asChild()))
     }
   }
 
@@ -131,7 +131,7 @@ export default function App() {
     if (!task || task.status !== 'pending' || locked(item, date)) return
     record(approve
       ? approveEntry(item, date, task, actualTime, adjust)
-      : makeEntry('reject', { childId, date, taskId, label: task.label }, asParent()))
+      : makeEntry('reject', { childId, date, taskId, label: task.label, tickId: task.tickId }, asParent()))
   }
 
   function approveAll(childId, times = {}, adjusts = {}) {
@@ -197,13 +197,10 @@ export default function App() {
     if (!item || isWeekPaid(item, weekStart)) return
     const week = weekSummary(item, weekStart)
     if (week.pendingCount > 0) return
-    if (week.total >= 0) {
-      const keep = Math.min(Math.max(0, Math.round(saved) || 0), week.total)
-      record(makePaySlipEntry(item, weekStart, { saved: keep }, asParent()))
-    } else {
-      const fromPiggy = usePiggy ? Math.min(item.saved, -week.total) : 0
-      record(makePaySlipEntry(item, weekStart, { fromPiggy }, asParent()))
-    }
+    const money = week.total >= 0
+      ? { saved: Math.min(Math.max(0, Math.round(saved) || 0), week.total) }
+      : { fromPiggy: usePiggy ? Math.min(item.saved, -week.total) : 0 }
+    record(makePaySlipEntry(item, weekStart, money, asParent(), book))
   }
 
   function setGoal(childId, goal) {
@@ -226,7 +223,8 @@ export default function App() {
   }
 
   function addChild(name, line) {
-    const nextId = Math.max(0, ...state.children.map((item) => item.id)) + 1
+    // 編號永遠不重複：刪掉的孩子留在帳本裡的紀錄不會被新孩子接走，兩台同時新增也不會撞號
+    const nextId = Math.max(newId(), ...state.children.map((item) => item.id + 1))
     const next = ensureDay(makeChild(nextId, name, line))
     setState((current) => (current.children.some((item) => item.id === next.id) ? current : { ...current, children: [...current.children, next] }))
     setActiveId(next.id)

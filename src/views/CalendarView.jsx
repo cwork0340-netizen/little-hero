@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { UI_ICON } from '../data/tasks.js'
 import { WEEKDAY_LABELS, formatFull, monthWeeks, parseDate, todayStr } from '../utils/date.js'
-import { adjustText, dayTotals, earnedOf, weekSummary } from '../utils/ledger.js'
+import { adjustText, dayTotals, earnedOf, lateText, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
 import { entriesOfDay } from '../utils/book.js'
 import BookList from './BookList.jsx'
@@ -99,7 +99,7 @@ export default function CalendarView({ child, book = [] }) {
                       {task.status === 'approved' && task.actualTime && `・${task.actualTime} 完成`}
                       {task.menuId && '・自選'}
                       {task.status === 'approved' && adjustText(task) && `・${adjustText(task)}`}
-                      {task.status === 'approved' && task.lateMinutes > 0 && `・遲到 ${task.lateMinutes} 分鐘，${task.pay} 元扣 ${task.fine} 元`}
+                      {task.status === 'approved' && task.lateMinutes > 0 && `・${lateText(task.lateMinutes, earnedOf(task))}`}
                     </span>
                   </div>
                   <span className={task.status === 'approved' && earnedOf(task) < 0 ? 'lh-price is-negative' : 'lh-price'}>

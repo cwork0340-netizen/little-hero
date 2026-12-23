@@ -18,15 +18,15 @@ import { weekStartOf } from './date.js'
 
 export const KINDS = {
   tick: '打勾',        // { taskId, label, time }
-  untick: '取消打勾',  // { taskId, label }
+  untick: '取消打勾',  // { taskId, label, tickId }  tickId：取消的是哪一次打勾
   approve: '確認',     // { taskId, label, actualTime, pay?, note? }
-  reject: '退回',      // { taskId, label }
+  reject: '退回',      // { taskId, label, tickId }
   pick: '加入自選',    // { task }
   extra: '加臨時任務', // { task }
   remove: '拿掉任務',  // { taskId, label }
   bonus: '爸媽獎勵',   // { amount, reason }
   unbonus: '取消獎勵', // { bonusId, amount, reason }
-  pay: '結算',         // { weekStart, saved, fromPiggy, slip }
+  pay: '結算',         // { weekStart, saved, fromPiggy, slip, covered }  covered：結算時算進去的那幾行
   piggy: '存錢筒',     // { amount }  直接改成這個金額
   open: '存錢筒原有',  // { amount }  舊資料轉過來時存錢筒裡原本的錢（加上去）
   goal: '完成目標',    // { label, amount }
@@ -107,6 +107,7 @@ function cloneDay(day) {
 }
 
 const TASK_TYPES = new Set(['tick', 'untick', 'approve', 'reject', 'pick', 'extra', 'remove', 'bonus', 'unbonus'])
+const isTaskEntry = (entry) => Boolean(entry.date) && TASK_TYPES.has(entry.type)
 
 // 從帳本算出孩子現在的樣子（跟以前的資料長得一樣，畫面不用改）
 export function deriveChild(child, book) {
@@ -117,25 +118,41 @@ export function deriveChild(child, book) {
     return days[date]
   }
   const payslips = []
-  const paidAt = new Map()
   const goalsDone = []
   let saved = 0
   const mine = sortBook(book.filter((entry) => entry.childId === child.id))
 
+  // 先看完整本：哪幾週結算了（每週只算第一次）、哪幾次打勾被退回或取消
+  const closed = new Map()
+  const cancelledTicks = new Set()
   for (const entry of mine) {
-    // 已經結算的那一週，結算之後才進來的任務、獎勵變動不算（那週的帳已經關了）
-    if (entry.date && TASK_TYPES.has(entry.type)) {
-      const closedAt = paidAt.get(weekStartOf(entry.date))
-      if (closedAt && entry.at > closedAt) continue
+    if (entry.type === 'pay' && !closed.has(entry.weekStart)) {
+      closed.set(entry.weekStart, { entry, covered: Array.isArray(entry.covered) ? new Set(entry.covered) : null })
     }
+    if ((entry.type === 'reject' || entry.type === 'untick') && entry.tickId) cancelledTicks.add(entry.tickId)
+  }
+  // 已經結算的那一週帳就關了：只算結算時算進去的那幾行（較舊的結算沒有這份清單，就看時間）
+  const countsInClosedWeek = (entry) => {
+    const pay = closed.get(weekStartOf(entry.date))
+    if (!pay) return true
+    return pay.covered ? pay.covered.has(entry.id) : entry.at <= pay.entry.at
+  }
+
+  for (const entry of mine) {
+    if (isTaskEntry(entry) && !countsInClosedWeek(entry)) continue
     const day = entry.date ? dayOf(entry.date) : null
     const task = entry.taskId && day ? day.tasks.find((t) => t.id === entry.taskId) : null
     switch (entry.type) {
       case 'tick':
-        if (task && task.status === 'todo') Object.assign(task, { status: 'pending', tickedAt: entry.time || '', tickedBy: entry.by })
+        // 被退回或取消的那一次打勾不算，不管各台時鐘先後
+        if (task && task.status === 'todo' && !cancelledTicks.has(entry.id)) {
+          Object.assign(task, { status: 'pending', tickedAt: entry.time || '', tickedBy: entry.by, tickId: entry.id })
+        }
         break
       case 'untick':
-        if (task && task.status === 'pending') Object.assign(task, { status: 'todo', tickedAt: '' })
+      case 'reject':
+        // 有 tickId 的已經在上面處理；舊紀錄沒有，照順序退回
+        if (!entry.tickId && task && task.status === 'pending') Object.assign(task, { status: 'todo', tickedAt: '' })
         break
       case 'approve':
         // 不管順序先後（各台時鐘可能差一點），確認一定算數
@@ -146,9 +163,6 @@ export function deriveChild(child, book) {
           if (Number.isFinite(entry.earned)) Object.assign(patch, { earned: entry.earned, fine: Math.max(0, (patch.pay ?? task.pay) - entry.earned) })
           Object.assign(task, patch, { approvedBy: entry.by })
         }
-        break
-      case 'reject':
-        if (task && task.status === 'pending') Object.assign(task, { status: 'todo', tickedAt: '' })
         break
       case 'pick':
       case 'extra':
@@ -164,8 +178,7 @@ export function deriveChild(child, book) {
         if (day) day.bonuses = day.bonuses.filter((b) => b.id !== entry.bonusId)
         break
       case 'pay':
-        if (!paidAt.has(entry.weekStart)) {
-          paidAt.set(entry.weekStart, entry.at)
+        if (closed.get(entry.weekStart).entry === entry) {
           payslips.push({ ...entry.slip, id: entry.id, saved: entry.saved || 0, fromPiggy: entry.fromPiggy || 0, paidBy: entry.by })
           saved = saved + (entry.saved || 0) - (entry.fromPiggy || 0)
         }
@@ -314,13 +327,16 @@ export function migrateChildToBook(child) {
 }
 
 // 結算時存下當週的明細（之後就算改了任務設定，薪水單也不會變）
-export function makePaySlipEntry(child, weekStart, { saved = 0, fromPiggy = 0 }, who) {
+export function makePaySlipEntry(child, weekStart, { saved = 0, fromPiggy = 0 }, who, book = []) {
   const week = weekSummary(child, weekStart)
+  const covered = book
+    .filter((entry) => entry.childId === child.id && isTaskEntry(entry) && weekStartOf(entry.date) === weekStart)
+    .map((entry) => entry.id)
   const slip = {
     weekStart: week.weekStart, weekEnd: week.weekEnd, total: week.total, base: week.base, fines: week.fines,
     bonus: week.bonus, bonuses: week.bonuses, items: week.items, paidAt: new Date().toISOString().slice(0, 10),
   }
-  return makeEntry('pay', { childId: child.id, weekStart, saved, fromPiggy, slip }, who)
+  return makeEntry('pay', { childId: child.id, weekStart, saved, fromPiggy, slip, covered }, who)
 }
 
 export { dayTotals }

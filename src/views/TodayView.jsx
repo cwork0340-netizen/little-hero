@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AVATAR } from '../data/avatar.js'
 import { UI_ICON } from '../data/tasks.js'
 import { formatFull, todayStr, weekStartOf } from '../utils/date.js'
-import { adjustText, canPickMenu, dayTotals, earnedOf, isWeekPaid, lateResult, menuQuota, weekSummary } from '../utils/ledger.js'
+import { adjustText, canPickMenu, dayTotals, earnedOf, isWeekPaid, lateResult, lateText, menuQuota, weekSummary } from '../utils/ledger.js'
 import { money } from './money.js'
 
 const STATUS_TEXT = {
@@ -20,13 +20,13 @@ function taskNote(task) {
   if (task.status === 'approved') {
     const parts = []
     if (adjustText(task)) parts.push(adjustText(task))
-    if (task.lateMinutes > 0) parts.push(`遲到 ${task.lateMinutes} 分鐘，扣 ${task.fine} 元`)
+    if (task.lateMinutes > 0) parts.push(lateText(task.lateMinutes, earnedOf(task)))
     return parts.join('・') || task.hint || ''
   }
   if (task.deadline && task.status === 'pending' && task.tickedAt) {
     const r = lateResult(task, task.tickedAt)
     return r.lateMinutes > 0
-      ? `${task.tickedAt} 打卡・遲到 ${r.lateMinutes} 分扣 ${r.fine} 元`
+      ? `${task.tickedAt} 打卡・${lateText(r.lateMinutes, r.earned)}`
       : `${task.tickedAt} 打卡・準時！`
   }
   if (task.deadline && task.status === 'todo') return task.label.includes('出門') ? '出門時按這裡打卡' : '做完按這裡打卡'
